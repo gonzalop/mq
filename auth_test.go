@@ -89,7 +89,8 @@ func TestHandleAuth(t *testing.T) {
 		outgoing: make(chan packets.Packet, 1),
 	}
 
-	// Simulate AUTH challenge from server
+	// Simulate AUTH challenge from server during active re-authentication
+	client.reauthInProgress.Store(true)
 	authPkt := &packets.AuthPacket{
 		ReasonCode: packets.AuthReasonContinue,
 		Properties: &packets.Properties{
@@ -453,6 +454,7 @@ func TestHandleAuth_LimitEnforcement(t *testing.T) {
 	defer peer.Close()
 	client.conn = conn
 	client.connected.Store(true)
+	client.reauthInProgress.Store(true)
 
 	// First challenge
 	authPkt := &packets.AuthPacket{ReasonCode: packets.AuthReasonContinue, Version: 5}
@@ -511,6 +513,7 @@ func TestHandleAuth_SuccessReset(t *testing.T) {
 		outgoing: make(chan packets.Packet, 1),
 	}
 	client.authExchangeCount.Store(3)
+	client.reauthInProgress.Store(true)
 
 	// Success AUTH packet
 	successPkt := &packets.AuthPacket{
@@ -565,6 +568,7 @@ func TestAuth_ChallengeDoesNotBlockLogicLoop(t *testing.T) {
 	defer close(auth.block)
 	opts.Authenticator = auth
 	c := &Client{opts: opts, outgoing: make(chan packets.Packet, 10), stop: make(chan struct{})}
+	c.reauthInProgress.Store(true)
 
 	done := make(chan struct{})
 	go func() {
@@ -611,6 +615,7 @@ func TestAuth_MethodMismatchDropsConnection(t *testing.T) {
 		conn:     clientConn,
 		connDone: make(chan struct{}),
 	}
+	c.reauthInProgress.Store(true)
 
 	c.handleIncoming(&packets.AuthPacket{
 		ReasonCode: packets.AuthReasonContinue,
@@ -650,6 +655,7 @@ func TestAuth_ChallengeErrorDropsConnection(t *testing.T) {
 		conn:     clientConn,
 		connDone: make(chan struct{}),
 	}
+	c.reauthInProgress.Store(true)
 
 	c.handleIncoming(&packets.AuthPacket{
 		ReasonCode: packets.AuthReasonContinue,
@@ -706,5 +712,423 @@ func TestDial_InitialAuthDataErrorAbortsBeforeWrite(t *testing.T) {
 	}
 	if wrote.Load() {
 		t.Error("client wrote bytes to socket despite InitialData error")
+	}
+}
+
+func TestDialContext_NoV311FallbackWithAuthenticator(t *testing.T) {
+	tests := []struct {
+		name       string
+		reasonCode uint8
+	}{
+		{"v5_unsupported_protocol", 0x84},
+		{"v3_unacceptable_protocol", packets.ConnRefusedUnacceptableProtocol},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var dials atomic.Int32
+			var completed atomic.Bool
+			auth := &trackingAuth{
+				method:     "SCRAM-SHA-256",
+				onComplete: func() { completed.Store(true) },
+			}
+
+			dialer := DialFunc(func(_ context.Context, _, _ string) (net.Conn, error) {
+				dials.Add(1)
+				cli, srv := net.Pipe()
+				go func() {
+					defer srv.Close()
+					if _, err := packets.ReadPacket(srv, 5, 1024*1024); err != nil {
+						return
+					}
+					_, _ = (&packets.ConnackPacket{
+						ReturnCode: tt.reasonCode,
+						Properties: &packets.Properties{},
+					}).WriteTo(srv)
+				}()
+				return cli, nil
+			})
+
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+
+			_, err := DialContext(ctx, "tcp://mock-server:1883",
+				WithDialer(dialer),
+				WithAutoReconnect(false),
+				WithAuthenticator(auth),
+			)
+			if err == nil {
+				t.Fatal("expected DialContext to fail without v3.1.1 fallback")
+			}
+			if got := dials.Load(); got != 1 {
+				t.Errorf("dial attempts = %d, want 1 (must not fall back to v3.1.1)", got)
+			}
+			if completed.Load() {
+				t.Error("Authenticator.Complete() must not be called on failed connect")
+			}
+		})
+	}
+}
+
+type trackingAuth struct {
+	method      string
+	onComplete  func()
+	onChallenge func()
+}
+
+func (a *trackingAuth) Method() string               { return a.method }
+func (a *trackingAuth) InitialData() ([]byte, error) { return []byte("init"), nil }
+func (a *trackingAuth) HandleChallenge(_ []byte, _ ReasonCode) ([]byte, error) {
+	if a.onChallenge != nil {
+		a.onChallenge()
+	}
+	return []byte("resp"), nil
+}
+func (a *trackingAuth) Complete() error {
+	if a.onComplete != nil {
+		a.onComplete()
+	}
+	return nil
+}
+
+func TestHandleAuth_UnsolicitedAndAlternatingFlood(t *testing.T) {
+	tests := []struct {
+		name           string
+		startReauth    bool
+		packets        []uint8
+		wantComplete   int32
+		wantChallenges int32
+	}{
+		{
+			name:           "unsolicited_success",
+			startReauth:    false,
+			packets:        []uint8{uint8(ReasonCodeSuccess)},
+			wantComplete:   0,
+			wantChallenges: 0,
+		},
+		{
+			name:           "unsolicited_continue",
+			startReauth:    false,
+			packets:        []uint8{packets.AuthReasonContinue},
+			wantComplete:   0,
+			wantChallenges: 0,
+		},
+		{
+			name:           "alternating_continue_success_continue_drops",
+			startReauth:    true,
+			packets:        []uint8{packets.AuthReasonContinue, uint8(ReasonCodeSuccess), packets.AuthReasonContinue},
+			wantComplete:   1,
+			wantChallenges: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var completes, challenges atomic.Int32
+			completeDone := make(chan struct{}, 2)
+			auth := &trackingAuth{
+				method:      "TOKEN",
+				onComplete:  func() { completes.Add(1); completeDone <- struct{}{} },
+				onChallenge: func() { challenges.Add(1) },
+			}
+
+			cli, srv := net.Pipe()
+			defer cli.Close()
+			defer srv.Close()
+
+			c := &Client{
+				trie: newTopicTrie(),
+				opts: &clientOptions{
+					ProtocolVersion:  ProtocolV50,
+					Authenticator:    auth,
+					MaxAuthExchanges: 5,
+					Logger:           testLogger(),
+				},
+				outgoing: make(chan packets.Packet, 10),
+				stop:     make(chan struct{}),
+				conn:     cli,
+				connDone: make(chan struct{}),
+			}
+			c.connected.Store(true)
+			c.authExchangeCount.Store(3)
+			if tt.startReauth {
+				c.reauthInProgress.Store(true)
+			}
+
+			for _, rc := range tt.packets {
+				c.handleAuth(&packets.AuthPacket{
+					Version:    5,
+					ReasonCode: rc,
+					Properties: &packets.Properties{
+						AuthenticationMethod: "TOKEN",
+						Presence:             packets.PresAuthenticationMethod,
+					},
+				})
+				if rc == packets.AuthReasonContinue && tt.startReauth && c.reauthInProgress.Load() {
+					select {
+					case <-c.outgoing:
+					case <-time.After(time.Second):
+						t.Fatal("timed out waiting for AUTH response")
+					}
+				}
+			}
+
+			if tt.wantComplete > 0 {
+				select {
+				case <-completeDone:
+				case <-time.After(time.Second):
+					t.Fatal("timed out waiting for Complete()")
+				}
+			}
+
+			if c.IsConnected() {
+				t.Error("expected connection to be dropped on unsolicited AUTH")
+			}
+
+			var sawProtocolErr bool
+			for len(c.outgoing) > 0 {
+				if abort, ok := (<-c.outgoing).(*abortPacket); ok && abort.ReasonCode == uint8(ReasonCodeProtocolError) {
+					sawProtocolErr = true
+				}
+			}
+			if !sawProtocolErr {
+				t.Error("expected DISCONNECT with ReasonCodeProtocolError")
+			}
+			if got := completes.Load(); got != tt.wantComplete {
+				t.Errorf("Complete() calls = %d, want %d", got, tt.wantComplete)
+			}
+			if got := challenges.Load(); got != tt.wantChallenges {
+				t.Errorf("HandleChallenge() calls = %d, want %d", got, tt.wantChallenges)
+			}
+			if !tt.startReauth && c.authExchangeCount.Load() != 3 {
+				t.Errorf("unsolicited AUTH modified authExchangeCount to %d, want 3", c.authExchangeCount.Load())
+			}
+		})
+	}
+}
+
+func TestHandleAuth_ConcurrentChallengeDropped(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	defer close(release)
+
+	var calls atomic.Int32
+	auth := &trackingAuth{
+		method: "TOKEN",
+		onChallenge: func() {
+			if calls.Add(1) == 1 {
+				close(started)
+			}
+			<-release
+		},
+	}
+
+	cli, srv := net.Pipe()
+	defer cli.Close()
+	defer srv.Close()
+
+	c := &Client{
+		trie: newTopicTrie(),
+		opts: &clientOptions{
+			ProtocolVersion:  ProtocolV50,
+			Authenticator:    auth,
+			MaxAuthExchanges: 10,
+			Logger:           testLogger(),
+		},
+		outgoing: make(chan packets.Packet, 10),
+		stop:     make(chan struct{}),
+		conn:     cli,
+		connDone: make(chan struct{}),
+	}
+	c.connected.Store(true)
+	c.reauthInProgress.Store(true)
+
+	pkt := &packets.AuthPacket{
+		Version:    5,
+		ReasonCode: packets.AuthReasonContinue,
+		Properties: &packets.Properties{
+			AuthenticationMethod: "TOKEN",
+			Presence:             packets.PresAuthenticationMethod,
+		},
+	}
+	c.handleAuth(pkt)
+	<-started
+
+	// Second AUTH while first HandleChallenge is still running must drop connection
+	// without spawning another HandleChallenge goroutine.
+	c.handleAuth(pkt)
+
+	if c.IsConnected() {
+		t.Error("expected connection drop on concurrent AUTH challenge")
+	}
+	if got := calls.Load(); got != 1 {
+		t.Errorf("HandleChallenge calls = %d, want 1", got)
+	}
+	select {
+	case out := <-c.outgoing:
+		abort, ok := out.(*abortPacket)
+		if !ok || abort.ReasonCode != uint8(ReasonCodeProtocolError) {
+			t.Errorf("expected abortPacket(ProtocolError), got %#v", out)
+		}
+	default:
+		t.Error("expected abortPacket queued")
+	}
+}
+
+func TestReauthenticate_RejectsConcurrentAndResetsOnCancel(t *testing.T) {
+	opts := defaultOptions("tcp://x")
+	opts.Authenticator = &tokenAuthenticator{token: "test"}
+	c := &Client{opts: opts, outgoing: make(chan packets.Packet), stop: make(chan struct{})}
+	c.connected.Store(true)
+
+	// Cancelled context when outgoing blocks must clear reauthInProgress.
+	cancelCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := c.Reauthenticate(cancelCtx); err != context.Canceled {
+		t.Fatalf("cancelled Reauthenticate = %v, want context.Canceled", err)
+	}
+
+	// Follow-up Reauthenticate must succeed once outgoing has room.
+	c.outgoing = make(chan packets.Packet, 2)
+	if err := c.Reauthenticate(context.Background()); err != nil {
+		t.Fatalf("first Reauthenticate: %v", err)
+	}
+	if err := c.Reauthenticate(context.Background()); err == nil {
+		t.Fatal("expected error on overlapping Reauthenticate")
+	}
+	// Resetting connection state allows re-authentication again.
+	c.prepareConnectionState()
+	if err := c.Reauthenticate(context.Background()); err != nil {
+		t.Fatalf("Reauthenticate after prepareConnectionState: %v", err)
+	}
+}
+
+func TestHandleAuth_SuccessWhileChallengeInFlightDrops(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	defer close(release)
+
+	var completes atomic.Int32
+	auth := &trackingAuth{
+		method:     "TOKEN",
+		onComplete: func() { completes.Add(1) },
+		onChallenge: func() {
+			close(started)
+			<-release
+		},
+	}
+
+	cli, srv := net.Pipe()
+	defer cli.Close()
+	defer srv.Close()
+
+	c := &Client{
+		trie: newTopicTrie(),
+		opts: &clientOptions{
+			ProtocolVersion:  ProtocolV50,
+			Authenticator:    auth,
+			MaxAuthExchanges: 5,
+			Logger:           testLogger(),
+		},
+		outgoing: make(chan packets.Packet, 10),
+		stop:     make(chan struct{}),
+		conn:     cli,
+		connDone: make(chan struct{}),
+	}
+	c.connected.Store(true)
+	c.reauthInProgress.Store(true)
+
+	c.handleAuth(&packets.AuthPacket{
+		Version:    5,
+		ReasonCode: packets.AuthReasonContinue,
+		Properties: &packets.Properties{AuthenticationMethod: "TOKEN", Presence: packets.PresAuthenticationMethod},
+	})
+	<-started
+
+	c.handleAuth(&packets.AuthPacket{
+		Version:    5,
+		ReasonCode: uint8(ReasonCodeSuccess),
+	})
+
+	if c.IsConnected() {
+		t.Error("expected connection drop when AUTH(Success) arrives mid-challenge")
+	}
+	if got := completes.Load(); got != 0 {
+		t.Errorf("Complete() calls = %d, want 0", got)
+	}
+}
+
+func TestHandleAuth_StaleChallengeAfterReconnectIgnored(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan struct{})
+
+	auth := &trackingAuth{
+		method: "TOKEN",
+		onChallenge: func() {
+			close(started)
+			<-release
+			close(done)
+		},
+	}
+
+	oldDone := make(chan struct{})
+	c := &Client{
+		trie: newTopicTrie(),
+		opts: &clientOptions{
+			ProtocolVersion:  ProtocolV50,
+			Authenticator:    auth,
+			MaxAuthExchanges: 5,
+			Logger:           testLogger(),
+		},
+		outgoing: make(chan packets.Packet, 4),
+		stop:     make(chan struct{}),
+		connDone: oldDone,
+	}
+	c.connected.Store(true)
+	c.reauthInProgress.Store(true)
+
+	c.handleAuth(&packets.AuthPacket{
+		Version:    5,
+		ReasonCode: packets.AuthReasonContinue,
+		Properties: &packets.Properties{AuthenticationMethod: "TOKEN", Presence: packets.PresAuthenticationMethod},
+	})
+	<-started
+
+	// Simulate disconnect + reconnect state reset while HandleChallenge is still running.
+	close(oldDone)
+	c.prepareConnectionState()
+	c.connDone = make(chan struct{})
+
+	close(release)
+	<-done
+	// Give the goroutine a moment to exit its post-challenge check.
+	time.Sleep(10 * time.Millisecond)
+
+	if len(c.outgoing) != 0 {
+		t.Errorf("stale AUTH response was enqueued onto new connection: len=%d", len(c.outgoing))
+	}
+	if !c.IsConnected() {
+		t.Error("stale AUTH goroutine dropped new connection")
+	}
+}
+
+func TestTakeResendLocked_SkipsAuthPackets(t *testing.T) {
+	c := &Client{
+		opts:     defaultOptions("tcp://x"),
+		outgoing: make(chan packets.Packet, 4),
+		pending:  make(map[uint16]*pendingOp),
+	}
+	authPkt := &packets.AuthPacket{Version: 5, ReasonCode: packets.AuthReasonReauthenticate}
+	pubPkt := &packets.PublishPacket{Topic: "a/b", Payload: []byte("hi")}
+	c.outgoing <- authPkt
+	c.outgoing <- pubPkt
+
+	c.sessionLock.Lock()
+	resend := c.takeResendLocked(false)
+	c.sessionLock.Unlock()
+
+	if len(resend) != 1 || resend[0] != pubPkt {
+		t.Fatalf("takeResendLocked = %#v, want only non-AUTH publish packet", resend)
 	}
 }

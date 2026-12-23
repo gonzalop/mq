@@ -360,6 +360,9 @@ func (c *Client) prepareConnectionState() {
 	c.receivedAliases = make(map[uint16]string)
 	c.receivedAliasesLock.Unlock()
 
+	c.reauthInProgress.Store(false)
+	c.authInFlight.Store(0)
+
 	// logicLoop outlives the connection and may still be handling packets
 	// from the old one, so this flag needs the same lock it uses.
 	c.sessionLock.Lock()

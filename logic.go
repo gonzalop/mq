@@ -786,6 +786,9 @@ func (c *Client) takeResendLocked(resubscribing bool) []packets.Packet {
 	for range len(c.outgoing) {
 		select {
 		case pkt := <-c.outgoing:
+			if _, isAuth := pkt.(*packets.AuthPacket); isAuth {
+				continue
+			}
 			if _, ok := tracked[pkt]; !ok && pkt != nil {
 				toSend = append(toSend, pkt)
 			}

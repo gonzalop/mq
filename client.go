@@ -113,6 +113,9 @@ type Client struct {
 	// authExchangeCount tracks the number of AUTH packet exchanges
 	// to prevent infinite authentication loops.
 	authExchangeCount atomic.Uint32
+	reauthInProgress  atomic.Bool
+	authInFlight      atomic.Uint64
+	authGen           atomic.Uint64
 
 	// Session expiry interval (MQTT v5.0)
 	requestedSessionExpiry uint32 // Original user request (preserved on reconnect)
@@ -270,8 +273,10 @@ func DialContext(ctx context.Context, server string, opts ...Option) (*Client, e
 	}
 
 	if err := c.connect(ctx); err != nil {
-		// Version negotiation: if v5.0 fails with "unacceptable protocol", try v3.1.1
-		if c.opts.AutoProtocolVersion && c.opts.ProtocolVersion == ProtocolV50 {
+		// Version negotiation: if v5.0 fails with "unacceptable protocol", try v3.1.1.
+		// Never downgrade when an Authenticator is configured: MQTT v3.1.1 has no
+		// enhanced authentication, so retrying would silently skip authentication.
+		if c.opts.AutoProtocolVersion && c.opts.ProtocolVersion == ProtocolV50 && c.opts.Authenticator == nil {
 			isProtoError := false
 			if errors.Is(err, ErrUnacceptableProtocolVersion) {
 				isProtoError = true

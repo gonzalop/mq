@@ -65,6 +65,9 @@ Enhanced authentication must complete within the `ConnectTimeout` period.
 ### 3. Reason Code Mapping
 The library passes the MQTT Reason Code into `HandleChallenge`, allowing your authenticator to distinguish between different types of server challenges or intermediate errors.
 
+### 4. No v3.1.1 Downgrade
+When `WithAuthenticator` is configured, `WithAutoProtocolVersion(true)` will not fall back to MQTT v3.1.1 if the broker rejects v5.0, preventing silent authentication bypass.
+
 ## Re-authentication
 
 MQTT 5.0 also allows a client to re-authenticate *after* the connection is established (e.g., to rotate tokens).
@@ -76,4 +79,4 @@ if err := client.Reauthenticate(ctx); err != nil {
 }
 ```
 
-This will trigger the `Authenticator.InitialData()` and start a new `AUTH` exchange over the current connection.
+This will trigger the `Authenticator.InitialData()` and start a new `AUTH` exchange over the current connection. Only one re-authentication exchange can be active at a time (overlapping `Reauthenticate` calls return an error), and unsolicited or overlapping server `AUTH` packets drop the connection with `ProtocolError`.

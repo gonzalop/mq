@@ -69,7 +69,7 @@ client, err := mq.DialContext(ctx, server, options...)
 
 ### Connection Options
 - `WithAutoReconnect(bool)` - Enable/disable auto-reconnect (default: true).
-- `WithAutoProtocolVersion(bool)` - Enable/disable automatic protocol version negotiation (default: true).
+- `WithAutoProtocolVersion(bool)` - Enable/disable automatic protocol version negotiation (default: true; disabled when `WithAuthenticator` is set).
 - `WithAuthenticator(authenticator)` - Set custom authenticator for MQTT v5.0 Enhanced Authentication. See **[Enhanced Authentication](auth.md)** for details.
 - `WithCleanSession(bool)` - Set clean session flag (default: true).
 - `WithClientID(id string)` - Set client identifier.
