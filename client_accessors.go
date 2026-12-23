@@ -140,8 +140,13 @@ func (c *Client) disconnectWithReason(ctx context.Context, reasonCode uint8, pro
 	// progress (Disconnect may be invoked more than once). Clients built
 	// without NewClient (tests) may have no stop channel: there is then no
 	// loop to stop.
+	// Closing under sessionLock serializes with internalPublish's c.stopped()
+	// check so every in-flight QoS > 0 publish has called publishWG.Add(1)
+	// before Disconnect calls publishWG.Wait().
 	if c.stop != nil {
+		c.sessionLock.Lock()
 		c.stopOnce.Do(func() { close(c.stop) })
+		c.sessionLock.Unlock()
 	}
 
 	// Close connection and signal connDone to unblock readLoop and writeLoop
@@ -164,13 +169,14 @@ func (c *Client) disconnectWithReason(ctx context.Context, reasonCode uint8, pro
 		return nil
 	}
 
-	// Wait for goroutines with timeout
+	// Wait for goroutines and in-flight publish rollbacks with timeout
 	waitCtx, waitCancel := context.WithTimeout(ctx, 5*time.Second)
 	defer waitCancel()
 
 	done := make(chan struct{})
 	go func() {
 		c.wg.Wait()
+		c.publishWG.Wait()
 		close(done)
 	}()
 
@@ -192,8 +198,7 @@ func (c *Client) disconnectWithReason(ctx context.Context, reasonCode uint8, pro
 	if c.opts != nil && c.opts.SessionStore != nil {
 		closed := make(chan error, 1)
 		go func() {
-			c.flushStore() // writes queued by loops that just stopped
-			closed <- closeSessionStore(c.opts.SessionStore)
+			closed <- c.closeStore()
 		}()
 		select {
 		case closeErr := <-closed:

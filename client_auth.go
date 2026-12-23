@@ -138,22 +138,22 @@ func (c *Client) handleAuth(p *packets.AuthPacket) []packets.Packet {
 		return nil
 	}
 
-	var challengeData []byte
-	if p.Properties != nil && len(p.Properties.AuthenticationData) > 0 {
-		challengeData = p.Properties.AuthenticationData
+	// Verify authentication method is present and matches (MQTT v5.0 §3.15.2.2.2).
+	if p.Properties == nil || p.Properties.Presence&packets.PresAuthenticationMethod == 0 ||
+		p.Properties.AuthenticationMethod != c.opts.Authenticator.Method() {
+		received := ""
+		if p.Properties != nil {
+			received = p.Properties.AuthenticationMethod
+		}
+		c.reauthInProgress.Store(false)
+		c.opts.Logger.Error("authentication method missing or mismatch",
+			"expected", c.opts.Authenticator.Method(),
+			"received", received)
+		c.dropConnection(ReasonCodeBadAuthenticationMethod)
+		return nil
 	}
 
-	// Verify authentication method matches
-	if p.Properties != nil && p.Properties.Presence&packets.PresAuthenticationMethod != 0 {
-		if p.Properties.AuthenticationMethod != c.opts.Authenticator.Method() {
-			c.reauthInProgress.Store(false)
-			c.opts.Logger.Error("authentication method mismatch",
-				"expected", c.opts.Authenticator.Method(),
-				"received", p.Properties.AuthenticationMethod)
-			c.dropConnection(ReasonCodeBadAuthenticationMethod)
-			return nil
-		}
-	}
+	challengeData := p.Properties.AuthenticationData
 
 	c.connLock.RLock()
 	connDone := c.connDone

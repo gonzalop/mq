@@ -20,10 +20,10 @@ func TestTokenReasonCode_Puback(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		c := setupV5Client()
 		tok := newToken()
-		c.pending[1] = &pendingOp{token: tok}
+		c.pending[1] = &pendingOp{token: tok, packet: &packets.PublishPacket{PacketID: 1, QoS: 1}, qos: 1}
 
 		p := &packets.PubackPacket{PacketID: 1, ReasonCode: 0x00, Version: 5}
-		c.handleAck(p.PacketID, p.ReasonCode)
+		c.handleAck(p.PacketID, p.ReasonCode, 1)
 
 		if tok.ReasonCode() != ReasonCodeSuccess {
 			t.Errorf("expected ReasonCodeSuccess, got 0x%02X", tok.ReasonCode())
@@ -36,10 +36,10 @@ func TestTokenReasonCode_Puback(t *testing.T) {
 	t.Run("no matching subscribers", func(t *testing.T) {
 		c := setupV5Client()
 		tok := newToken()
-		c.pending[1] = &pendingOp{token: tok}
+		c.pending[1] = &pendingOp{token: tok, packet: &packets.PublishPacket{PacketID: 1, QoS: 1}, qos: 1}
 
 		p := &packets.PubackPacket{PacketID: 1, ReasonCode: 0x10, Version: 5}
-		c.handleAck(p.PacketID, p.ReasonCode)
+		c.handleAck(p.PacketID, p.ReasonCode, 1)
 
 		if tok.ReasonCode() != ReasonCodeNoMatchingSubscribers {
 			t.Errorf("expected ReasonCodeNoMatchingSubscribers (0x10), got 0x%02X", tok.ReasonCode())
@@ -52,10 +52,10 @@ func TestTokenReasonCode_Puback(t *testing.T) {
 	t.Run("error reason code", func(t *testing.T) {
 		c := setupV5Client()
 		tok := newToken()
-		c.pending[1] = &pendingOp{token: tok}
+		c.pending[1] = &pendingOp{token: tok, packet: &packets.PublishPacket{PacketID: 1, QoS: 1}, qos: 1}
 
 		p := &packets.PubackPacket{PacketID: 1, ReasonCode: 0x80, Version: 5}
-		c.handleAck(p.PacketID, p.ReasonCode)
+		c.handleAck(p.PacketID, p.ReasonCode, 1)
 
 		if tok.ReasonCode() != ReasonCodeUnspecifiedError {
 			t.Errorf("expected ReasonCodeUnspecifiedError (0x80), got 0x%02X", tok.ReasonCode())
@@ -73,10 +73,10 @@ func TestTokenReasonCode_Puback(t *testing.T) {
 			opts:    opts,
 		}
 		tok := newToken()
-		c.pending[1] = &pendingOp{token: tok}
+		c.pending[1] = &pendingOp{token: tok, packet: &packets.PublishPacket{PacketID: 1, QoS: 1}, qos: 1}
 
 		p := &packets.PubackPacket{PacketID: 1, ReasonCode: 0x10, Version: 4}
-		c.handleAck(p.PacketID, p.ReasonCode)
+		c.handleAck(p.PacketID, p.ReasonCode, 1)
 
 		if tok.ReasonCode() != ReasonCodeSuccess {
 			t.Errorf("v3 should leave reason code as default (0x00), got 0x%02X", tok.ReasonCode())
@@ -97,11 +97,11 @@ func TestTokenReasonCode_Pubcomp(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		c := setupV5Client()
 		tok := newToken()
-		c.pending[1] = &pendingOp{token: tok, qos: 2}
+		c.pending[1] = &pendingOp{token: tok, packet: &packets.PubrelPacket{PacketID: 1}, qos: 2}
 		c.inFlightCount = 1
 
 		p := &packets.PubcompPacket{PacketID: 1, ReasonCode: 0x00}
-		c.handleAck(p.PacketID, p.ReasonCode)
+		c.handleAck(p.PacketID, p.ReasonCode, 2)
 
 		if tok.ReasonCode() != ReasonCodeSuccess {
 			t.Errorf("expected ReasonCodeSuccess, got 0x%02X", tok.ReasonCode())
@@ -111,11 +111,11 @@ func TestTokenReasonCode_Pubcomp(t *testing.T) {
 	t.Run("error reason code", func(t *testing.T) {
 		c := setupV5Client()
 		tok := newToken()
-		c.pending[1] = &pendingOp{token: tok, qos: 2}
+		c.pending[1] = &pendingOp{token: tok, packet: &packets.PubrelPacket{PacketID: 1}, qos: 2}
 		c.inFlightCount = 1
 
 		p := &packets.PubcompPacket{PacketID: 1, ReasonCode: 0x92}
-		c.handleAck(p.PacketID, p.ReasonCode)
+		c.handleAck(p.PacketID, p.ReasonCode, 2)
 
 		if tok.ReasonCode() != ReasonCode(0x92) {
 			t.Errorf("expected reason code 0x92, got 0x%02X", tok.ReasonCode())

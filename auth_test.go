@@ -457,7 +457,14 @@ func TestHandleAuth_LimitEnforcement(t *testing.T) {
 	client.reauthInProgress.Store(true)
 
 	// First challenge
-	authPkt := &packets.AuthPacket{ReasonCode: packets.AuthReasonContinue, Version: 5}
+	authPkt := &packets.AuthPacket{
+		ReasonCode: packets.AuthReasonContinue,
+		Version:    5,
+		Properties: &packets.Properties{
+			AuthenticationMethod: "TOKEN",
+			Presence:             packets.PresAuthenticationMethod,
+		},
+	}
 	_ = client.handleAuth(authPkt)
 	select {
 	case <-client.outgoing:
@@ -572,7 +579,13 @@ func TestAuth_ChallengeDoesNotBlockLogicLoop(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		c.handleIncoming(&packets.AuthPacket{ReasonCode: packets.AuthReasonContinue, Properties: &packets.Properties{}})
+		c.handleIncoming(&packets.AuthPacket{
+			ReasonCode: packets.AuthReasonContinue,
+			Properties: &packets.Properties{
+				AuthenticationMethod: "TEST",
+				Presence:             packets.PresAuthenticationMethod,
+			},
+		})
 		close(done)
 	}()
 	select {

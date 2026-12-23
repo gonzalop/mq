@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -63,8 +64,9 @@ type Client struct {
 	// Session store writes are queued in order under sessionLock and run by
 	// flushStore once it is released, so no disk I/O happens under
 	// sessionLock and the store never sees two calls at once.
-	storeQueue []func()   // Protected by sessionLock
-	storeLock  sync.Mutex // Held while running queued store writes
+	storeQueue  []func()   // Protected by sessionLock
+	storeLock   sync.Mutex // Held while running queued store writes or closing store
+	storeClosed bool       // Protected by storeLock
 
 	// Internal queues
 	publishQueue []*publishRequest
@@ -81,6 +83,7 @@ type Client struct {
 	// Lifecycle
 	connected   atomic.Bool
 	wg          sync.WaitGroup
+	publishWG   sync.WaitGroup // Tracks in-flight QoS > 0 publishes (including stop rollback)
 	activeLoops atomic.Int32
 	stopOnce    sync.Once // guards close(stop): Disconnect is idempotent
 
@@ -217,9 +220,10 @@ func DialContext(ctx context.Context, server string, opts ...Option) (*Client, e
 		return nil, fmt.Errorf("invalid options: %w", err)
 	}
 
-	if options.Logger != nil {
-		options.Logger = options.Logger.With("lib", "mq")
+	if options.Logger == nil {
+		options.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
+	options.Logger = options.Logger.With("lib", "mq")
 
 	c := &Client{
 		trie:     newTopicTrie(),

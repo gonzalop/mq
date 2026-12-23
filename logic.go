@@ -146,7 +146,7 @@ func (c *Client) handleIncoming(pkt packets.Packet) []packets.Packet {
 		return c.handlePublish(p)
 
 	case *packets.PubackPacket:
-		return c.handleAck(p.PacketID, p.ReasonCode)
+		return c.handleAck(p.PacketID, p.ReasonCode, 1)
 
 	case *packets.PubrecPacket:
 		return c.handlePubrec(p)
@@ -155,7 +155,7 @@ func (c *Client) handleIncoming(pkt packets.Packet) []packets.Packet {
 		return c.handlePubrel(p)
 
 	case *packets.PubcompPacket:
-		return c.handleAck(p.PacketID, p.ReasonCode)
+		return c.handleAck(p.PacketID, p.ReasonCode, 2)
 
 	case *packets.SubackPacket:
 		return c.handleSuback(p)
@@ -521,12 +521,26 @@ func (c *Client) finishPublishLocked(op *pendingOp, packetID uint16, err error) 
 	return c.processPublishQueueLocked()
 }
 
-// handleAck processes a PUBACK or PUBCOMP packet.
-func (c *Client) handleAck(packetID uint16, reasonCode uint8) []packets.Packet {
+// handleAck processes a PUBACK (expectedQoS == 1) or PUBCOMP (expectedQoS == 2) packet.
+func (c *Client) handleAck(packetID uint16, reasonCode uint8, expectedQoS uint8) []packets.Packet {
 	c.sessionLock.Lock()
 	defer c.sessionLock.Unlock()
 
 	if op, ok := c.pending[packetID]; ok {
+		switch expectedQoS {
+		case 1:
+			pub, isPub := op.packet.(*packets.PublishPacket)
+			if !isPub || pub.QoS != 1 {
+				return nil
+			}
+		case 2:
+			if _, isPubrel := op.packet.(*packets.PubrelPacket); !isPubrel {
+				return nil
+			}
+		default:
+			return nil
+		}
+
 		var err error
 		if c.opts.ProtocolVersion >= ProtocolV50 {
 			op.token.reasonCode = ReasonCode(reasonCode)
@@ -548,6 +562,17 @@ func (c *Client) handlePubrec(p *packets.PubrecPacket) []packets.Packet {
 	defer c.sessionLock.Unlock()
 
 	if op, ok := c.pending[p.PacketID]; ok {
+		switch pkt := op.packet.(type) {
+		case *packets.PublishPacket:
+			if pkt.QoS != 2 {
+				return nil
+			}
+		case *packets.PubrelPacket:
+			// Duplicate PUBREC for an already-acknowledged QoS 2 publish.
+		default:
+			return nil
+		}
+
 		if c.opts.ProtocolVersion >= ProtocolV50 {
 			op.token.reasonCode = ReasonCode(p.ReasonCode)
 			if p.ReasonCode >= 0x80 {
@@ -586,6 +611,11 @@ func (c *Client) handleSuback(p *packets.SubackPacket) []packets.Packet {
 		c.sessionLock.Unlock()
 		return nil
 	}
+	subPkt, isSub := op.packet.(*packets.SubscribePacket)
+	if !isSub {
+		c.sessionLock.Unlock()
+		return nil
+	}
 
 	// Check for subscription failures
 	var err error
@@ -603,8 +633,7 @@ func (c *Client) handleSuback(p *packets.SubackPacket) []packets.Packet {
 		}
 	}
 
-	subPkt, isSub := op.packet.(*packets.SubscribePacket)
-	countMismatch := isSub && len(p.ReturnCodes) != len(subPkt.Topics)
+	countMismatch := len(p.ReturnCodes) != len(subPkt.Topics)
 	if countMismatch {
 		if err == nil {
 			err = fmt.Errorf("%w: return codes count mismatch (expected %d, got %d)",
@@ -622,22 +651,20 @@ func (c *Client) handleSuback(p *packets.SubackPacket) []packets.Packet {
 	// run after the lock is released.
 	var toDelete []string
 	toSave := map[string]*PersistedSubscription{}
-	if isSub {
-		for i, topic := range subPkt.Topics {
-			if i >= len(p.ReturnCodes) {
-				c.removeSubscriptionLocked(topic)
-				toDelete = append(toDelete, topic)
-				continue
-			}
-			if p.ReturnCodes[i] >= 0x80 {
-				c.removeSubscriptionLocked(topic)
-				toDelete = append(toDelete, topic)
-				continue
-			}
-			// Only persist if every topic succeeded and persistence is enabled (default is true)
-			if entry, ok := c.subscriptions[topic]; ok && err == nil && entry.options.Persistence {
-				toSave[topic] = c.convertToPersistedSubscription(entry)
-			}
+	for i, topic := range subPkt.Topics {
+		if i >= len(p.ReturnCodes) {
+			c.removeSubscriptionLocked(topic)
+			toDelete = append(toDelete, topic)
+			continue
+		}
+		if p.ReturnCodes[i] >= 0x80 {
+			c.removeSubscriptionLocked(topic)
+			toDelete = append(toDelete, topic)
+			continue
+		}
+		// Only persist if every topic succeeded and persistence is enabled (default is true)
+		if entry, ok := c.subscriptions[topic]; ok && err == nil && entry.options.Persistence {
+			toSave[topic] = c.convertToPersistedSubscription(entry)
 		}
 	}
 
@@ -696,6 +723,11 @@ func (c *Client) handleUnsuback(p *packets.UnsubackPacket) []packets.Packet {
 		c.sessionLock.Unlock()
 		return nil
 	}
+	unsubPkt, isUnsub := op.packet.(*packets.UnsubscribePacket)
+	if !isUnsub {
+		c.sessionLock.Unlock()
+		return nil
+	}
 
 	var err error
 	if c.opts.ProtocolVersion >= ProtocolV50 {
@@ -713,18 +745,16 @@ func (c *Client) handleUnsuback(p *packets.UnsubackPacket) []packets.Packet {
 		}
 	}
 
-	if unsubPkt, isUnsub := op.packet.(*packets.UnsubscribePacket); isUnsub {
-		if c.opts.ProtocolVersion >= ProtocolV50 && len(p.ReasonCodes) != len(unsubPkt.Topics) && err == nil {
-			err = fmt.Errorf("unsuback reason codes count mismatch (expected %d, got %d)",
-				len(unsubPkt.Topics), len(p.ReasonCodes))
-		}
-		for i, topic := range unsubPkt.Topics {
-			succeeded := c.opts.ProtocolVersion < ProtocolV50 || (i < len(p.ReasonCodes) && p.ReasonCodes[i] < 0x80)
-			if succeeded {
-				c.deleteSubscriptionLocked(topic)
-			} else if prev, hadPrev := op.removed[topic]; hadPrev && c.canRestoreSubscriptionLocked(topic, op.seq) {
-				c.addSubscriptionLocked(topic, prev)
-			}
+	if c.opts.ProtocolVersion >= ProtocolV50 && len(p.ReasonCodes) != len(unsubPkt.Topics) && err == nil {
+		err = fmt.Errorf("unsuback reason codes count mismatch (expected %d, got %d)",
+			len(unsubPkt.Topics), len(p.ReasonCodes))
+	}
+	for i, topic := range unsubPkt.Topics {
+		succeeded := c.opts.ProtocolVersion < ProtocolV50 || (i < len(p.ReasonCodes) && p.ReasonCodes[i] < 0x80)
+		if succeeded {
+			c.deleteSubscriptionLocked(topic)
+		} else if prev, hadPrev := op.removed[topic]; hadPrev && c.canRestoreSubscriptionLocked(topic, op.seq) {
+			c.addSubscriptionLocked(topic, prev)
 		}
 	}
 

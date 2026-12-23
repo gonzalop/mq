@@ -55,10 +55,10 @@ func TestMqttError_v5_v3_Compatibility(t *testing.T) {
 	t.Run("handlePuback MQTT v5 error", func(t *testing.T) {
 		c := setupClient(ProtocolV50)
 		tok := newToken()
-		c.pending[1] = &pendingOp{token: tok}
+		c.pending[1] = &pendingOp{token: tok, packet: &packets.PublishPacket{PacketID: 1, QoS: 1}, qos: 1}
 
 		puback := &packets.PubackPacket{PacketID: 1, ReasonCode: 0x80, Version: 5}
-		c.handleAck(puback.PacketID, puback.ReasonCode)
+		c.handleAck(puback.PacketID, puback.ReasonCode, 1)
 
 		err := tok.Error()
 		if err == nil {
@@ -72,12 +72,12 @@ func TestMqttError_v5_v3_Compatibility(t *testing.T) {
 	t.Run("handlePuback MQTT v3 ignored reason", func(t *testing.T) {
 		c := setupClient(ProtocolV311)
 		tok := newToken()
-		c.pending[1] = &pendingOp{token: tok}
+		c.pending[1] = &pendingOp{token: tok, packet: &packets.PublishPacket{PacketID: 1, QoS: 1}, qos: 1}
 
 		// In v3, the byte at offset 2 is not a reason code (packet is shorter)
 		// But our internal struct might have it. Let's ensure logic uses version.
 		puback := &packets.PubackPacket{PacketID: 1, ReasonCode: 0x80, Version: 4}
-		c.handleAck(puback.PacketID, puback.ReasonCode)
+		c.handleAck(puback.PacketID, puback.ReasonCode, 1)
 
 		if err := tok.Error(); err != nil {
 			t.Errorf("Expected nil error for v3 PUBACK, got %v", err)
@@ -87,7 +87,7 @@ func TestMqttError_v5_v3_Compatibility(t *testing.T) {
 	t.Run("handleSuback MQTT v5 error", func(t *testing.T) {
 		c := setupClient(ProtocolV50)
 		tok := newToken()
-		c.pending[1] = &pendingOp{token: tok}
+		c.pending[1] = &pendingOp{token: tok, packet: &packets.SubscribePacket{PacketID: 1, Topics: []string{"t"}}}
 
 		suback := &packets.SubackPacket{
 			PacketID:    1,
@@ -111,7 +111,7 @@ func TestMqttError_v5_v3_Compatibility(t *testing.T) {
 	t.Run("handleSuback MQTT v3 generic error", func(t *testing.T) {
 		c := setupClient(ProtocolV311)
 		tok := newToken()
-		c.pending[1] = &pendingOp{token: tok}
+		c.pending[1] = &pendingOp{token: tok, packet: &packets.SubscribePacket{PacketID: 1, Topics: []string{"t"}}}
 
 		suback := &packets.SubackPacket{
 			PacketID:    1,
@@ -135,7 +135,7 @@ func TestMqttError_v5_v3_Compatibility(t *testing.T) {
 	t.Run("handleUnsuback MQTT v5 error", func(t *testing.T) {
 		c := setupClient(ProtocolV50)
 		tok := newToken()
-		c.pending[1] = &pendingOp{token: tok}
+		c.pending[1] = &pendingOp{token: tok, packet: &packets.UnsubscribePacket{PacketID: 1, Topics: []string{"t"}}}
 
 		unsuback := &packets.UnsubackPacket{
 			PacketID:    1,

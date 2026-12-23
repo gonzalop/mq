@@ -54,7 +54,7 @@ func TestHandlePubcomp(t *testing.T) {
 	packetID := uint16(10)
 	tkn := newToken()
 	op := &pendingOp{
-		packet: &packets.PublishPacket{PacketID: packetID, QoS: 2},
+		packet: &packets.PubrelPacket{PacketID: packetID},
 		token:  tkn,
 		qos:    2,
 	}
@@ -67,7 +67,7 @@ func TestHandlePubcomp(t *testing.T) {
 	}
 
 	// Call handleAck
-	c.handleAck(pubcomp.PacketID, pubcomp.ReasonCode)
+	c.handleAck(pubcomp.PacketID, pubcomp.ReasonCode, 2)
 
 	// Verify operation is removed from pending
 	if _, ok := c.pending[packetID]; ok {
@@ -103,7 +103,7 @@ func TestHandlePubcomp_V5_Error(t *testing.T) {
 	packetID := uint16(11)
 	tkn := newToken()
 	op := &pendingOp{
-		packet: &packets.PublishPacket{PacketID: packetID, QoS: 2},
+		packet: &packets.PubrelPacket{PacketID: packetID},
 		token:  tkn,
 		qos:    2,
 	}
@@ -117,7 +117,7 @@ func TestHandlePubcomp_V5_Error(t *testing.T) {
 	}
 
 	// Call handleAck
-	c.handleAck(pubcomp.PacketID, pubcomp.ReasonCode)
+	c.handleAck(pubcomp.PacketID, pubcomp.ReasonCode, 2)
 
 	// Verify operation is removed from pending
 	if _, ok := c.pending[packetID]; ok {
@@ -193,7 +193,7 @@ func TestHandlePubcomp_WithSessionStore(t *testing.T) {
 	packetID := uint16(12)
 	tkn := newToken()
 	op := &pendingOp{
-		packet: &packets.PublishPacket{PacketID: packetID, QoS: 2},
+		packet: &packets.PubrelPacket{PacketID: packetID},
 		token:  tkn,
 		qos:    2,
 	}
@@ -206,7 +206,7 @@ func TestHandlePubcomp_WithSessionStore(t *testing.T) {
 	}
 
 	// Call handleAck
-	c.handleAck(pubcomp.PacketID, pubcomp.ReasonCode)
+	c.handleAck(pubcomp.PacketID, pubcomp.ReasonCode, 2)
 	c.flushStore() // logicLoop runs the queued store writes after each packet
 
 	// Verify operation is removed from pending
@@ -241,7 +241,7 @@ func TestHandlePubcomp_WithSessionStore_Error(t *testing.T) {
 	packetID := uint16(13)
 	tkn := newToken()
 	op := &pendingOp{
-		packet: &packets.PublishPacket{PacketID: packetID, QoS: 2},
+		packet: &packets.PubrelPacket{PacketID: packetID},
 		token:  tkn,
 		qos:    2,
 	}
@@ -254,7 +254,7 @@ func TestHandlePubcomp_WithSessionStore_Error(t *testing.T) {
 	}
 
 	// Call handleAck
-	c.handleAck(pubcomp.PacketID, pubcomp.ReasonCode)
+	c.handleAck(pubcomp.PacketID, pubcomp.ReasonCode, 2)
 	c.flushStore()
 
 	// Verify operation is removed from pending (error in store shouldn't stop processing)
@@ -705,7 +705,7 @@ func TestSemaphoreStallPrevention(t *testing.T) {
 	// 5. Verify logicLoop is still alive by sending an ACK and waiting for completion
 	token := newToken()
 	c.sessionLock.Lock()
-	c.pending[100] = &pendingOp{token: token, qos: 1}
+	c.pending[100] = &pendingOp{token: token, qos: 1, packet: &packets.PublishPacket{PacketID: 100, QoS: 1}}
 	c.sessionLock.Unlock()
 
 	c.incoming <- &packets.PubackPacket{PacketID: 100}

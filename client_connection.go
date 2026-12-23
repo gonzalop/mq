@@ -411,11 +411,13 @@ func (c *Client) performHandshake(ctx context.Context, conn net.Conn, r io.Reade
 				return nil, fmt.Errorf("maximum authentication exchanges (%d) exceeded", c.opts.MaxAuthExchanges)
 			}
 
-			var challengeData []byte
-			if p.Properties != nil {
-				challengeData = p.Properties.AuthenticationData
+			if p.Properties == nil || p.Properties.Presence&packets.PresAuthenticationMethod == 0 ||
+				p.Properties.AuthenticationMethod != c.opts.Authenticator.Method() {
+				conn.Close()
+				return nil, fmt.Errorf("authentication method mismatch in AUTH packet")
 			}
-			respData, err := c.opts.Authenticator.HandleChallenge(challengeData, ReasonCode(p.ReasonCode))
+
+			respData, err := c.opts.Authenticator.HandleChallenge(p.Properties.AuthenticationData, ReasonCode(p.ReasonCode))
 			if err == nil {
 				err = checkAuthFieldLengths(c.opts.Authenticator.Method(), respData)
 			}

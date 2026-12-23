@@ -101,6 +101,8 @@ func (c *Client) internalPublish(req *publishRequest) {
 		c.sessionLock.Unlock()
 		return
 	}
+	c.publishWG.Add(1)
+	defer c.publishWG.Done()
 
 	c.sessionLock.Unlock()
 	// The publish is on disk before it can reach the network.

@@ -265,6 +265,14 @@ func (c *Client) flushStore() {
 	}
 	c.storeLock.Lock()
 	defer c.storeLock.Unlock()
+	if c.storeClosed {
+		return
+	}
+	c.flushStoreLocked()
+}
+
+// flushStoreLocked drains and runs storeQueue. Assumes storeLock is HELD.
+func (c *Client) flushStoreLocked() {
 	for {
 		c.sessionLock.Lock()
 		writes := c.storeQueue
@@ -277,4 +285,20 @@ func (c *Client) flushStore() {
 			write()
 		}
 	}
+}
+
+// closeStore flushes pending store writes and closes the SessionStore at most once.
+// Subsequent flushStore calls become no-ops so timed-out loops cannot write after Close.
+func (c *Client) closeStore() error {
+	if c.opts == nil || c.opts.SessionStore == nil {
+		return nil
+	}
+	c.storeLock.Lock()
+	defer c.storeLock.Unlock()
+	if c.storeClosed {
+		return nil
+	}
+	c.flushStoreLocked()
+	c.storeClosed = true
+	return closeSessionStore(c.opts.SessionStore)
 }

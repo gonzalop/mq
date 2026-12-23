@@ -88,7 +88,7 @@ func NewFileStore(baseDir, clientID string, opts ...FileStoreOption) (*FileStore
 		return nil, fmt.Errorf("clientID cannot be empty")
 	}
 
-	if strings.Contains(clientID, "..") || strings.Contains(clientID, string(filepath.Separator)) {
+	if clientID == "." || strings.Contains(clientID, "..") || strings.ContainsAny(clientID, "/\\") {
 		return nil, fmt.Errorf("clientID contains invalid characters")
 	}
 
@@ -101,6 +101,9 @@ func NewFileStore(baseDir, clientID string, opts ...FileStoreOption) (*FileStore
 	}
 
 	dir := filepath.Join(baseDir, clientID)
+	if filepath.Dir(filepath.Clean(dir)) != filepath.Clean(baseDir) {
+		return nil, fmt.Errorf("clientID resolves outside base directory")
+	}
 	dirPerm := dirPermissions(cfg.permissions)
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return nil, fmt.Errorf("failed to create store directory: %w", err)

@@ -12,9 +12,9 @@ import (
 )
 
 // TestPerformHandshake_AuthWithoutProperties checks that an AUTH packet with
-// no properties (remaining length 0) does not panic the handshake. c.conn is
-// left nil, as when Disconnect races a reconnect: the handshake must use the
-// connection it was given.
+// no properties (remaining length 0) does not panic the handshake and is
+// rejected as a missing Authentication Method. c.conn is left nil, as when
+// Disconnect races a reconnect: the handshake must use the connection it was given.
 func TestPerformHandshake_AuthWithoutProperties(t *testing.T) {
 	opts := defaultOptions("tcp://x:1883")
 	opts.ProtocolVersion = ProtocolV50
@@ -29,27 +29,17 @@ func TestPerformHandshake_AuthWithoutProperties(t *testing.T) {
 
 	go func() {
 		// AUTH, remaining length 0: reason code Success, no properties.
-		if _, err := srv.Write([]byte{0xF0, 0x00}); err != nil {
-			return
-		}
-		if _, err := packets.ReadPacket(srv, uint8(ProtocolV50), 0); err != nil {
-			return
-		}
-		connack := &packets.ConnackPacket{ReturnCode: packets.ConnAccepted, Properties: &packets.Properties{}}
-		_, _ = connack.WriteTo(srv)
+		_, _ = srv.Write([]byte{0xF0, 0x00})
 	}()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	connack, err := c.performHandshake(ctx, cli, cli, cli)
-	if err != nil {
-		t.Fatalf("performHandshake: %v", err)
+	if err == nil {
+		t.Fatalf("expected error for AUTH without AuthenticationMethod, got connack=%+v", connack)
 	}
-	if connack == nil {
-		t.Fatal("expected CONNACK")
-	}
-	if auth.getChallengeCount() != 1 {
-		t.Errorf("HandleChallenge called %d times, want 1", auth.getChallengeCount())
+	if auth.getChallengeCount() != 0 {
+		t.Errorf("HandleChallenge called %d times, want 0", auth.getChallengeCount())
 	}
 }
 
