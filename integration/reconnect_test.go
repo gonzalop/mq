@@ -2,6 +2,7 @@ package mq_test
 
 import (
 	"context"
+	"net"
 	"strings"
 	"sync"
 	"testing"
@@ -118,4 +119,92 @@ func TestAutoReconnect(t *testing.T) {
 		t.Errorf("Expected at least 2 messages, got %d", msgCount)
 	}
 	mu.Unlock()
+}
+
+// TestAutoReconnect_PreservesAssignedClientIDAndSessionExpiry verifies that
+// after an MQTT v5.0 client receives a broker-assigned ClientID, reconnecting
+// to the same broker preserves AssignedClientID and SessionExpiryInterval even
+// when the reconnect CONNACK omits them.
+func TestAutoReconnect_PreservesAssignedClientIDAndSessionExpiry(t *testing.T) {
+	t.Parallel()
+	server, cleanup := startMosquitto(t, "")
+	defer cleanup()
+
+	hostPort := strings.TrimPrefix(server, "tcp://")
+
+	var mu sync.Mutex
+	var firstConn net.Conn
+	dialCount := 0
+	dialer := mq.DialFunc(func(ctx context.Context, _, _ string) (net.Conn, error) {
+		var d net.Dialer
+		conn, err := d.DialContext(ctx, "tcp", hostPort)
+		if err != nil {
+			return nil, err
+		}
+		mu.Lock()
+		dialCount++
+		if dialCount == 1 {
+			firstConn = conn
+		}
+		mu.Unlock()
+		return conn, nil
+	})
+
+	connected := make(chan struct{}, 4)
+	const wantExpiry = uint32(300)
+
+	client, err := mq.Dial(server,
+		mq.WithProtocolVersion(mq.ProtocolV50),
+		mq.WithClientID(""),
+		mq.WithCleanSession(false),
+		mq.WithSessionExpiryInterval(wantExpiry),
+		mq.WithAutoReconnect(true),
+		mq.WithReconnectBackoff(50*time.Millisecond, 200*time.Millisecond, false),
+		mq.WithDialer(dialer),
+		mq.WithOnConnect(func(*mq.Client) {
+			select {
+			case connected <- struct{}{}:
+			default:
+			}
+		}),
+	)
+	if err != nil {
+		t.Fatalf("Failed to connect: %v", err)
+	}
+	defer client.Disconnect(context.Background())
+
+	select {
+	case <-connected:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Timeout waiting for initial OnConnect")
+	}
+
+	assignedID := client.AssignedClientID()
+	if assignedID == "" {
+		t.Fatal("Expected broker to assign a non-empty ClientID")
+	}
+	if got := client.SessionExpiryInterval(); got != wantExpiry {
+		t.Fatalf("Initial SessionExpiryInterval = %d, want %d", got, wantExpiry)
+	}
+
+	// Drop the TCP connection to force an automatic reconnect to the same broker.
+	mu.Lock()
+	c1 := firstConn
+	mu.Unlock()
+	if err := c1.Close(); err != nil {
+		t.Fatalf("Failed to close initial conn: %v", err)
+	}
+
+	select {
+	case <-connected:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Timeout waiting for reconnect OnConnect")
+	}
+
+	if got := client.AssignedClientID(); got != assignedID {
+		t.Errorf("AssignedClientID after reconnect = %q, want %q", got, assignedID)
+	}
+	if got := client.SessionExpiryInterval(); got != wantExpiry {
+		t.Errorf("SessionExpiryInterval after reconnect = %d, want %d", got, wantExpiry)
+	}
 }
