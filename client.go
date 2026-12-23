@@ -422,14 +422,18 @@ func (c *Client) connect(ctx context.Context) error {
 	cr := &countingReader{Reader: conn, c: c}
 	cw := &countingWriter{Writer: conn, c: c}
 
-	// 1. Send CONNECT
-	if err := c.sendConnectPacket(cw); err != nil {
-		stopClose()
+	clearConn := func() {
 		c.connLock.Lock()
 		if c.conn == conn {
 			c.conn = nil
 		}
 		c.connLock.Unlock()
+	}
+
+	// 1. Send CONNECT
+	if err := c.sendConnectPacket(cw); err != nil {
+		stopClose()
+		clearConn()
 		conn.Close()
 		return err
 	}
@@ -441,11 +445,13 @@ func (c *Client) connect(ctx context.Context) error {
 		err = fmt.Errorf("connect cancelled: %w", ctx.Err())
 	}
 	if err != nil {
+		clearConn()
 		return err
 	}
 
 	// 3. Validate CONNACK
 	if err := c.validateConnack(conn, connack); err != nil {
+		clearConn()
 		return err
 	}
 

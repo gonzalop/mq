@@ -84,12 +84,19 @@ func TestCompliance_OverlappingSubscriptions(t *testing.T) {
 		t.Fatalf("Timeout waiting for handlers: h1=%d, h2=%d, h3=%d", h1.Load(), h2.Load(), h3.Load())
 	}
 
-	// Allow pending broker deliveries (e.g. per-subscription copies from Mosquitto) to complete.
-	time.Sleep(200 * time.Millisecond)
-
-	c1, c2, c3 := h1.Load(), h2.Load(), h3.Load()
-	if c1 == 0 || c1 != c2 || c2 != c3 {
-		t.Errorf("Expected all matching handlers called equally and >0, got: h1=%d, h2=%d, h3=%d", c1, c2, c3)
+	// Poll until all per-subscription deliveries settle to equal counts.
+	deadline := time.Now().Add(2 * time.Second)
+	var c1, c2, c3 int32
+	for {
+		c1, c2, c3 = h1.Load(), h2.Load(), h3.Load()
+		if c1 > 0 && c1 == c2 && c2 == c3 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("Expected all matching handlers called equally and >0, got: h1=%d, h2=%d, h3=%d", c1, c2, c3)
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

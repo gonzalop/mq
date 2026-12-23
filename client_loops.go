@@ -299,7 +299,7 @@ func (c *Client) runWriteLoop(conn net.Conn, connDone <-chan struct{}, keepAlive
 			for {
 				select {
 				case pkt := <-c.outgoing:
-					if pkt == nil {
+					if pkt == nil || c.staleAck(pkt) {
 						continue
 					}
 					if _, ok := pkt.(*abortPacket); ok {

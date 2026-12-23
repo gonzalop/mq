@@ -166,7 +166,7 @@ func WithPayloadFormat(format PayloadFormat) PublishOption {
 //	client.Publish(context.Background(), "data/json", payload, mq.WithProperties(props))
 func WithProperties(props *Properties) PublishOption {
 	return func(o *publishOptions) {
-		o.Properties = props
+		o.Properties = props.clone()
 	}
 }
 

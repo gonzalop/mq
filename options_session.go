@@ -181,6 +181,11 @@ func WithSubscription(topic string, handler MessageHandler, opts ...SubscribeOpt
 // The properties argument is optional and can be used to set Will Properties (MQTT v5.0).
 func WithWill(topic string, payload []byte, qos QoS, retained bool, properties ...*Properties) Option {
 	return func(o *clientOptions) {
+		var prevDelay *uint32
+		if o.will != nil && o.will.Properties != nil && o.will.Properties.WillDelayInterval != nil {
+			d := *o.will.Properties.WillDelayInterval
+			prevDelay = &d
+		}
 		o.will = &willMessage{
 			Topic:    topic,
 			Payload:  payload,
@@ -188,7 +193,15 @@ func WithWill(topic string, payload []byte, qos QoS, retained bool, properties .
 			Retained: retained,
 		}
 		if len(properties) > 0 && properties[0] != nil {
-			o.will.Properties = properties[0]
+			o.will.Properties = properties[0].clone()
+		}
+		if prevDelay != nil {
+			if o.will.Properties == nil {
+				o.will.Properties = &Properties{}
+			}
+			if o.will.Properties.WillDelayInterval == nil {
+				o.will.Properties.WillDelayInterval = prevDelay
+			}
 		}
 	}
 }

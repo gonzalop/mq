@@ -229,7 +229,7 @@ func decodeProperties(buf []byte) (*Properties, int, error) {
 		}
 
 		if info.presence != 0 && p.Presence&info.presence != 0 {
-			return nil, 0, fmt.Errorf("protocol error: duplicate property 0x%02x", id)
+			return nil, 0, &ProtocolError{Message: fmt.Sprintf("duplicate property 0x%02x", id)}
 		}
 
 		data := slice[offset:]
@@ -241,6 +241,9 @@ func decodeProperties(buf []byte) (*Properties, int, error) {
 				return nil, 0, fmt.Errorf("malformed property 0x%02x", id)
 			}
 			val := data[0]
+			if val > 1 {
+				return nil, 0, &ProtocolError{Message: fmt.Sprintf("property 0x%02x value %d out of range [0, 1]", id, val)}
+			}
 			readN = 1
 			switch id {
 			case PropPayloadFormatIndicator:
@@ -270,6 +273,9 @@ func decodeProperties(buf []byte) (*Properties, int, error) {
 			case PropServerKeepAlive:
 				p.ServerKeepAlive = val
 			case PropReceiveMaximum:
+				if val == 0 {
+					return nil, 0, &ProtocolError{Message: "ReceiveMaximum cannot be 0"}
+				}
 				p.ReceiveMaximum = val
 			case PropTopicAliasMaximum:
 				p.TopicAliasMaximum = val
@@ -290,6 +296,9 @@ func decodeProperties(buf []byte) (*Properties, int, error) {
 			case PropWillDelayInterval:
 				p.WillDelayInterval = val
 			case PropMaximumPacketSize:
+				if val == 0 {
+					return nil, 0, &ProtocolError{Message: "MaximumPacketSize cannot be 0"}
+				}
 				p.MaximumPacketSize = val
 			}
 		case typeString:
@@ -330,6 +339,9 @@ func decodeProperties(buf []byte) (*Properties, int, error) {
 			val, n, err := decodeVarIntBuf(data)
 			if err != nil {
 				return nil, 0, err
+			}
+			if val == 0 {
+				return nil, 0, &ProtocolError{Message: "SubscriptionIdentifier cannot be 0"}
 			}
 			readN = n
 			p.SubscriptionIdentifier = append(p.SubscriptionIdentifier, val)

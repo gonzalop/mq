@@ -1,7 +1,9 @@
 package mq
 
 import (
+	"bytes"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -86,6 +88,34 @@ type Properties struct {
 	// UserPropertyList contains application-specific properties in wire order,
 	// preserving duplicate keys as allowed by MQTT v5.0.
 	UserPropertyList []UserProperty
+}
+
+func (p *Properties) clone() *Properties {
+	if p == nil {
+		return nil
+	}
+	cp := *p
+	cp.CorrelationData = bytes.Clone(p.CorrelationData)
+	cp.SubscriptionIdentifier = slices.Clone(p.SubscriptionIdentifier)
+	cp.UserProperties = maps.Clone(p.UserProperties)
+	cp.UserPropertyList = slices.Clone(p.UserPropertyList)
+	if p.MessageExpiry != nil {
+		v := *p.MessageExpiry
+		cp.MessageExpiry = &v
+	}
+	if p.PayloadFormat != nil {
+		v := *p.PayloadFormat
+		cp.PayloadFormat = &v
+	}
+	if p.WillDelayInterval != nil {
+		v := *p.WillDelayInterval
+		cp.WillDelayInterval = &v
+	}
+	if p.SessionExpiryInterval != nil {
+		v := *p.SessionExpiryInterval
+		cp.SessionExpiryInterval = &v
+	}
+	return &cp
 }
 
 // NewProperties creates a new Properties instance with initialized maps.

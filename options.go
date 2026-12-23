@@ -661,7 +661,7 @@ func WithReason(code ReasonCode) DisconnectOption {
 // This option is ignored when using MQTT v3.1.1.
 func WithDisconnectProperties(props *Properties) DisconnectOption {
 	return func(o *disconnectOptions) {
-		o.Properties = props
+		o.Properties = props.clone()
 	}
 }
 

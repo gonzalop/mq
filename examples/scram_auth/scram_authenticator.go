@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/gonzalop/mq"
@@ -68,10 +69,9 @@ func (s *ScramAuthenticator) HandleChallenge(data []byte, _ mq.ReasonCode) ([]by
 	if !ok {
 		return nil, fmt.Errorf("missing iterations")
 	}
-	var iter int
-	fmt.Sscanf(iterStr, "%d", &iter)
-	if iter < 1 {
-		return nil, fmt.Errorf("invalid iterations")
+	iter, err := strconv.Atoi(iterStr)
+	if err != nil || iter < 1 || iter > 1_000_000 {
+		return nil, fmt.Errorf("invalid iterations: %q", iterStr)
 	}
 
 	// Update auth message for signature calculation

@@ -14,8 +14,15 @@ type FixedHeader struct {
 	RemainingLength int
 }
 
+// MaxRemainingLength is the maximum MQTT variable byte integer value (256 MiB - 1).
+const MaxRemainingLength = 268435455
+
 // WriteTo writes the fixed header to the writer.
 func (h *FixedHeader) WriteTo(w io.Writer) (int64, error) {
+	if h.RemainingLength < 0 || h.RemainingLength > MaxRemainingLength {
+		return 0, fmt.Errorf("remaining length %d out of range [0, %d]", h.RemainingLength, MaxRemainingLength)
+	}
+
 	firstByte := (h.PacketType << 4) | (h.Flags & 0x0F)
 
 	// Optimization: If writer supports WriteByte, use it to avoid slice allocation

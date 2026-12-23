@@ -203,14 +203,19 @@ func (c *Client) notifyServerRedirect(ref string) {
 }
 
 func (c *Client) processConnackProperties(connack *packets.ConnackPacket) {
-	if c.opts.ProtocolVersion >= ProtocolV50 && connack.Properties != nil {
+	if c.opts.ProtocolVersion >= ProtocolV50 {
+		props := connack.Properties
+		if props == nil {
+			props = &packets.Properties{}
+		}
+
 		var oldAssignedID string
 		if oldState := c.connState.Load(); oldState != nil {
 			oldAssignedID = oldState.assignedClientID
 		}
 
 		newState := &connectionState{
-			caps:             extractServerCapabilities(connack.Properties),
+			caps:             extractServerCapabilities(props),
 			assignedClientID: oldAssignedID,
 		}
 
@@ -220,32 +225,32 @@ func (c *Client) processConnackProperties(connack *packets.ConnackPacket) {
 			"max_qos", newState.caps.MaximumQoS,
 			"retain_available", newState.caps.RetainAvailable)
 
-		if connack.Properties.Presence&packets.PresAssignedClientIdentifier != 0 {
-			newState.assignedClientID = connack.Properties.AssignedClientIdentifier
+		if props.Presence&packets.PresAssignedClientIdentifier != 0 {
+			newState.assignedClientID = props.AssignedClientIdentifier
 			c.opts.ClientID = newState.assignedClientID
 			c.opts.Logger.Debug("server assigned client ID", "client_id", newState.assignedClientID)
 		}
 
-		if connack.Properties.Presence&packets.PresResponseInformation != 0 {
-			newState.responseInfo = connack.Properties.ResponseInformation
+		if props.Presence&packets.PresResponseInformation != 0 {
+			newState.responseInfo = props.ResponseInformation
 			c.opts.Logger.Debug("server provided response information", "response_info", newState.responseInfo)
 		}
 
-		if connack.Properties.Presence&packets.PresServerReference != 0 {
-			newState.serverReference = connack.Properties.ServerReference
-			c.notifyServerRedirect(connack.Properties.ServerReference)
+		if props.Presence&packets.PresServerReference != 0 {
+			newState.serverReference = props.ServerReference
+			c.notifyServerRedirect(props.ServerReference)
 		}
 
-		if connack.Properties.Presence&packets.PresServerKeepAlive != 0 {
-			newState.serverKeepAlive = connack.Properties.ServerKeepAlive
+		if props.Presence&packets.PresServerKeepAlive != 0 {
+			newState.serverKeepAlive = props.ServerKeepAlive
 			c.opts.KeepAlive = time.Duration(newState.serverKeepAlive) * time.Second
 			c.opts.Logger.Debug("server overrode keepalive",
 				"requested", uint16(c.requestedKeepAlive.Seconds()),
 				"server_keepalive", newState.serverKeepAlive)
 		}
 
-		if connack.Properties.Presence&packets.PresSessionExpiryInterval != 0 {
-			newState.sessionExpiry = connack.Properties.SessionExpiryInterval
+		if props.Presence&packets.PresSessionExpiryInterval != 0 {
+			newState.sessionExpiry = props.SessionExpiryInterval
 			c.opts.Logger.Debug("server set session expiry",
 				"requested", c.requestedSessionExpiry,
 				"actual", newState.sessionExpiry)
@@ -253,15 +258,15 @@ func (c *Client) processConnackProperties(connack *packets.ConnackPacket) {
 			newState.sessionExpiry = c.requestedSessionExpiry
 		}
 
-		if len(connack.Properties.UserProperties) > 0 {
-			newState.userPropertyList, newState.userProperties = fromPacketUserProperties(connack.Properties.UserProperties)
+		if len(props.UserProperties) > 0 {
+			newState.userPropertyList, newState.userProperties = fromPacketUserProperties(props.UserProperties)
 			c.opts.Logger.Debug("received connack user properties", "count", len(newState.userPropertyList))
 		}
 
 		// Update the connection state atomically
 		c.connState.Store(newState)
 	} else {
-		// Use default capabilities for older protocols or if no properties sent
+		// Use default capabilities for older protocols
 		c.connState.Store(&connectionState{
 			caps: extractServerCapabilities(nil),
 		})

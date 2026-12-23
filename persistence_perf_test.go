@@ -2,6 +2,7 @@ package mq
 
 import (
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -275,14 +276,36 @@ func TestAsyncStore_CloseReturnsError(t *testing.T) {
 	}
 }
 
+type gateSaveStore struct {
+	dummySessionStore
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (g *gateSaveStore) SavePendingPublish(_ uint16, _ *PersistedPublish) error {
+	g.once.Do(func() {
+		close(g.started)
+		<-g.release
+	})
+	return nil
+}
+
 func TestAsyncStore_QueuePopsClearBackingReference(t *testing.T) {
-	mock := &dummySessionStore{}
-	asyncStore := NewAsyncStore(mock, 10)
+	gate := &gateSaveStore{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	asyncStore := NewAsyncStore(gate, 10)
 	defer asyncStore.Close()
 
-	// The first flush runs {save, flush} as one batch. The second flush makes
-	// run hand that batch's buffer back as the queue, after clearing it.
+	// Block the worker on the first save so the next two saves are guaranteed
+	// to be dequeued together as a batch of length >= 2, then swapped back.
 	_ = asyncStore.SavePendingPublish(1, &PersistedPublish{Topic: "test"})
+	<-gate.started
+	_ = asyncStore.SavePendingPublish(2, &PersistedPublish{Topic: "test"})
+	_ = asyncStore.SavePendingPublish(3, &PersistedPublish{Topic: "test"})
+	close(gate.release)
 	asyncStore.flush()
 	asyncStore.flush()
 

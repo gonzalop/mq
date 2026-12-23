@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/gonzalop/mq"
@@ -79,11 +80,12 @@ func main() {
 	fmt.Println("\n--- Phase 3: Reconnecting ---")
 
 	received := make(chan struct{})
+	var receivedOnce sync.Once
 
 	// CRITICAL: We use WithSubscription to register the handler BEFORE connection.
 	// If we used Subscribe() after connecting, we might miss messages delivered immediately
 	// upon connection if they arrive before the Subscribe packet is processed.
-	client2, err := mq.Dial(server,
+	client2, err := mq.Dial(server, addCreds([]mq.Option{
 		mq.WithClientID(clientID),  // Must match previous ID
 		mq.WithCleanSession(false), // Resume session
 		mq.WithSessionExpiryInterval(0xFFFFFFFF),
@@ -91,9 +93,9 @@ func main() {
 		// Pre-register handler for the persistent subscription
 		mq.WithSubscription(topic, func(c *mq.Client, msg mq.Message) {
 			fmt.Printf("[Client 2] Received offline message: %s\n", string(msg.Payload))
-			close(received)
+			receivedOnce.Do(func() { close(received) })
 		}),
-	)
+	})...)
 	if err != nil {
 		log.Fatalf("Failed to connect: %v", err)
 	}

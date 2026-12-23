@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"time"
 
 	"github.com/gonzalop/mq"
 )
@@ -47,7 +48,7 @@ func main() {
 	client, err := mq.Dial(server,
 		mq.WithClientID("error-test"),
 		mq.WithCredentials(badUser, badPass),
-		mq.WithConnectTimeout(2000), // Short timeout
+		mq.WithConnectTimeout(2*time.Second), // Short timeout
 	)
 
 	if err != nil {

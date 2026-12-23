@@ -323,15 +323,28 @@ func TestDisconnectDuringReconnect(t *testing.T) {
 		return cli, nil
 	})
 
+	firstConnect := make(chan struct{}, 1)
 	c, err := Dial("tcp://mock:1883",
 		WithClientID("reconnect-stop"),
 		WithProtocolVersion(ProtocolV311),
 		WithDialer(dialer),
 		WithReconnectBackoff(10*time.Millisecond, 10*time.Millisecond, false),
-		WithOnConnect(func(*Client) { connects.Add(1) }),
+		WithOnConnect(func(*Client) {
+			connects.Add(1)
+			select {
+			case firstConnect <- struct{}{}:
+			default:
+			}
+		}),
 	)
 	if err != nil {
 		t.Fatalf("Dial: %v", err)
+	}
+
+	select {
+	case <-firstConnect:
+	case <-time.After(2 * time.Second):
+		t.Fatal("initial OnConnect never ran")
 	}
 
 	select {
@@ -367,7 +380,6 @@ func TestDisconnectDuringReconnect(t *testing.T) {
 		t.Error("the connection completed after Disconnect was left open")
 	}
 
-	time.Sleep(50 * time.Millisecond) // OnConnect runs in a goroutine
 	if n := connects.Load(); n != 1 {
 		t.Errorf("OnConnect ran %d times, want 1 (not for the connection completed after Disconnect)", n)
 	}

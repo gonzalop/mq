@@ -631,7 +631,11 @@ func TestDrainPreviousConnection(t *testing.T) {
 					c.wg.Wait()
 				}()
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+			timeout := time.Second
+			if tt.wantErr {
+				timeout = 20 * time.Millisecond
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
 			defer cancel()
 			if err := c.drainPreviousConnection(ctx); (err != nil) != tt.wantErr {
 				t.Errorf("err = %v, wantErr %v", err, tt.wantErr)

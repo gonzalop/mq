@@ -406,8 +406,9 @@ func TestQueueProcessingDeadlock(t *testing.T) {
 
 	// 2. Setup State
 	// We need 1 in-flight message that we will ACK
+	ackToken := newToken()
 	c.pending[1] = &pendingOp{
-		token:  newToken(),
+		token:  ackToken,
 		qos:    1,
 		packet: &packets.PublishPacket{PacketID: 1, QoS: 1},
 	}
@@ -441,8 +442,10 @@ func TestQueueProcessingDeadlock(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		// Give it a tiny bit of time to process the ACK and get stuck
-		time.Sleep(50 * time.Millisecond)
+		<-ackToken.Done()
+		barrier := &incomingBarrier{done: make(chan struct{})}
+		c.incoming <- barrier
+		<-barrier.done
 
 		// Verify that the queued message is STILL in the queue (since it couldn't be sent)
 		// We do this before closing stop to avoid logicLoop clearing the queue
@@ -463,7 +466,7 @@ func TestQueueProcessingDeadlock(t *testing.T) {
 	select {
 	case <-done:
 		t.Log("Test passed: logicLoop exited cleanly (didn't block on full channel)")
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(2 * time.Second):
 		t.Fatal("Test timed out: logicLoop blocked despite non-blocking send refactor")
 	}
 }
@@ -486,8 +489,9 @@ func TestQueuedMessagesStayInQueueOnFullChannel(t *testing.T) {
 	})
 
 	// 2. Add an in-flight message that we will ACK
+	ackToken := newToken()
 	c.pending[1] = &pendingOp{
-		token:  newToken(),
+		token:  ackToken,
 		qos:    1,
 		packet: &packets.PublishPacket{PacketID: 1, QoS: 1},
 	}
@@ -511,7 +515,10 @@ func TestQueuedMessagesStayInQueueOnFullChannel(t *testing.T) {
 	// 6. Verify liveness
 	done := make(chan struct{})
 	go func() {
-		time.Sleep(50 * time.Millisecond)
+		<-ackToken.Done()
+		barrier := &incomingBarrier{done: make(chan struct{})}
+		c.incoming <- barrier
+		<-barrier.done
 
 		// 7. Verify message is still in queue
 		c.sessionLock.Lock()
@@ -528,7 +535,7 @@ func TestQueuedMessagesStayInQueueOnFullChannel(t *testing.T) {
 	select {
 	case <-done:
 		// Success
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(2 * time.Second):
 		t.Fatal("logicLoop blocked while processing queue with full channel")
 	}
 }

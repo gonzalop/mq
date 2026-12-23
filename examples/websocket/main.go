@@ -74,11 +74,14 @@ func main() {
 
 	// 3. Subscribe
 	topic := "mq-test/websocket"
-	subReady := make(chan struct{})
+	subReady := make(chan struct{}, 1)
 
 	token := client.Subscribe(context.Background(), topic, 1, func(_ *mq.Client, msg mq.Message) {
 		fmt.Printf("Received: %s on %s\n", string(msg.Payload), msg.Topic)
-		subReady <- struct{}{}
+		select {
+		case subReady <- struct{}{}:
+		default:
+		}
 	})
 	subCtx, subCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer subCancel()

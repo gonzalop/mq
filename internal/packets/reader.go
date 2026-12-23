@@ -120,6 +120,11 @@ func ReadPacket(r io.Reader, version uint8, maxIncomingPacket int) (Packet, erro
 		return nil, &ProtocolError{Message: fmt.Sprintf("packet size %d exceeds maximum %d", totalSize, maxPacketSize)}
 	}
 
+	decoder, ok := packetDecoders[header.PacketType]
+	if !ok {
+		return nil, &ProtocolError{Message: fmt.Sprintf("unknown packet type: %d", header.PacketType)}
+	}
+
 	var remaining []byte
 	var bufPtr *[]byte
 
@@ -131,14 +136,6 @@ func ReadPacket(r io.Reader, version uint8, maxIncomingPacket int) (Packet, erro
 			putBuffer(bufPtr)
 			return nil, fmt.Errorf("failed to read packet body: %w", err)
 		}
-	}
-
-	decoder, ok := packetDecoders[header.PacketType]
-	if !ok {
-		if bufPtr != nil {
-			putBuffer(bufPtr)
-		}
-		return nil, &ProtocolError{Message: fmt.Sprintf("unknown packet type: %d", header.PacketType)}
 	}
 
 	pkt, err := decoder(remaining, &header, version)
