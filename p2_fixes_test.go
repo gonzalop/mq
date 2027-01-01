@@ -119,16 +119,23 @@ func TestProcessConnackProperties_EmptyV50PreservesState(t *testing.T) {
 	}
 }
 
-func TestWithWill_PreservesPriorWillDelayInterval(t *testing.T) {
+func TestWithWill_PreservesWillDelayIntervalAcrossOptionOrder(t *testing.T) {
 	opts := defaultOptions("tcp://mock")
-	WithWillDelayInterval(45)(opts)
-	WithWill("status/dev", []byte("offline"), AtLeastOnce, true)(opts)
+	props := NewProperties()
+	props.ContentType = "text/plain"
+	WithWill("status/dev", []byte("offline"), AtLeastOnce, true,
+		WithWillDelayInterval(45),
+		WithWillProperties(props),
+	)(opts)
 
 	if opts.will == nil || opts.will.Properties == nil || opts.will.Properties.WillDelayInterval == nil {
 		t.Fatal("expected WillDelayInterval to be preserved")
 	}
 	if got := *opts.will.Properties.WillDelayInterval; got != 45 {
 		t.Errorf("WillDelayInterval = %d, want 45", got)
+	}
+	if got := opts.will.Properties.ContentType; got != "text/plain" {
+		t.Errorf("ContentType = %q, want %q", got, "text/plain")
 	}
 }
 

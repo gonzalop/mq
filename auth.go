@@ -31,7 +31,7 @@ import "context"
 //	    return nil, fmt.Errorf("unexpected challenge")
 //	}
 //
-//	func (t *TokenAuth) Complete() error {
+//	func (t *TokenAuth) Complete(_ context.Context, _ []byte) error {
 //	    return nil
 //	}
 type Authenticator interface {
@@ -59,10 +59,10 @@ type Authenticator interface {
 
 	// HandleChallenge processes a challenge from the server and returns response data.
 	//
-	// This method is called when the client receives an AUTH packet from the server
-	// during the authentication exchange. The reasonCode will typically be:
-	//   - 0x18 (Continue authentication) - Server is continuing the exchange
-	//   - 0x00 (Success) - Authentication completed successfully
+	// This method is called when the client receives a continuation AUTH packet
+	// from the server during the authentication exchange (reasonCode is typically
+	// 0x18, ReasonCodeContinueAuthentication). Final success packets (CONNACK or
+	// AUTH with reason code 0x00) are delivered to Complete instead.
 	//
 	// Return the response data to send back to the server in an AUTH packet.
 	// Return an error if the challenge cannot be processed or authentication fails.
@@ -78,14 +78,21 @@ type Authenticator interface {
 	// concurrent use.
 	HandleChallenge(ctx context.Context, challengeData []byte, reasonCode ReasonCode) ([]byte, error)
 
-	// Complete is called when authentication succeeds (CONNACK received).
+	// Complete is called when the server signals authentication success (CONNACK
+	// on initial connect, or AUTH with reason code 0x00 during re-authentication).
 	//
-	// This allows the authenticator to perform any cleanup, store tokens, or
-	// finalize the authentication state.
+	// authData is the Authentication Data property carried in the CONNACK or
+	// AUTH(Success) packet, or nil if absent. Mutual-authentication mechanisms
+	// such as SCRAM-SHA-256 use authData to verify the server's final signature.
 	//
-	// Return an error if post-authentication setup fails. This will be logged
-	// but won't affect the connection (CONNACK was already successful).
+	// During the initial connection, Complete is called synchronously with the
+	// DialContext context (bounded by ConnectTimeout when using Dial or
+	// auto-reconnect). Returning a non-nil error closes the connection and fails
+	// Dial.
 	//
-	// After a successful re-authentication, Complete is called in its own goroutine.
-	Complete() error
+	// After a successful re-authentication, Complete is called in its own
+	// goroutine with a context cancelled if the connection drops or the client
+	// stops. Returning a non-nil error drops the connection with
+	// ReasonCodeNotAuthorized.
+	Complete(ctx context.Context, authData []byte) error
 }

@@ -45,6 +45,12 @@ import (
 //     state is authoritative. Implementations should handle errors gracefully
 //     (e.g., retry, log, alert).
 //   - Load errors will cause connection failure, as session state cannot be restored.
+//
+// Cleanup:
+//
+//   - If a SessionStore implementation also implements Close() error (io.Closer)
+//     or Close(), Client.Disconnect automatically calls it once after flushing
+//     pending store operations.
 type SessionStore interface {
 	// SavePendingPublish stores an outgoing publish that hasn't been acknowledged.
 	// Called when a QoS 1/2 publish is sent.

@@ -61,7 +61,7 @@ func TestInitialSubscriptionsSentOnFirstConnect(t *testing.T) {
 		WithProtocolVersion(ProtocolV311),
 		WithClientID("initial-subscription-test"),
 		WithAutoReconnect(false),
-		WithSubscription(topic, func(*Client, Message) {}),
+		WithSubscription(topic, AtMostOnce, func(*Client, Message) {}),
 	)
 	if err != nil {
 		t.Fatalf("Dial failed: %v", err)
@@ -87,8 +87,8 @@ func TestInitialSubscriptionsSentOnFirstConnect(t *testing.T) {
 }
 
 // TestInitialSubscriptionsWithOptions verifies that subscribeOptions passed to
-// WithSubscription (including WithSubscriptionQoS and v5 options like
-// WithRetainAsPublished) are sent in the initial SUBSCRIBE packet.
+// WithSubscription (including QoS and v5 options like WithRetainAsPublished)
+// are sent in the initial SUBSCRIBE packet.
 func TestInitialSubscriptionsWithOptions(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -138,8 +138,7 @@ func TestInitialSubscriptionsWithOptions(t *testing.T) {
 		WithProtocolVersion(ProtocolV50),
 		WithClientID("initial-sub-opts-test"),
 		WithAutoReconnect(false),
-		WithSubscription(topic, func(*Client, Message) {},
-			WithSubscriptionQoS(AtLeastOnce),
+		WithSubscription(topic, AtLeastOnce, func(*Client, Message) {},
 			WithRetainAsPublished(true),
 			WithNoLocal(true),
 			WithRetainHandling(1),
@@ -197,7 +196,7 @@ func TestInitialSubscriptionsValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := Dial("tcp://127.0.0.1:0",
-				WithSubscription(tt.topic, func(*Client, Message) {}, tt.opts...),
+				WithSubscription(tt.topic, AtMostOnce, func(*Client, Message) {}, tt.opts...),
 			)
 			if err == nil {
 				t.Fatalf("expected Dial to fail for %s, got nil", tt.name)

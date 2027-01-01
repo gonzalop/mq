@@ -445,7 +445,7 @@ func TestCleanSession(t *testing.T) {
 		mq.WithClientID(clientID),
 		mq.WithCleanSession(false),
 		mq.WithSessionExpiryInterval(0xFFFFFFFF),
-		mq.WithSubscription(topic, func(_ *mq.Client, msg mq.Message) {
+		mq.WithSubscription(topic, mq.AtLeastOnce, func(_ *mq.Client, msg mq.Message) {
 			received <- msg
 		}))
 	if err != nil {
@@ -486,7 +486,7 @@ func TestInitialSubscriptionsSentOnFirstConnect_CleanSession(t *testing.T) {
 				mq.WithProtocolVersion(version),
 				mq.WithClientID(fmt.Sprintf("sub-clean-%s-%d", versionName, time.Now().UnixNano())),
 				mq.WithCleanSession(true),
-				mq.WithSubscription(topic, func(_ *mq.Client, msg mq.Message) {
+				mq.WithSubscription(topic, mq.AtMostOnce, func(_ *mq.Client, msg mq.Message) {
 					select {
 					case received <- msg:
 					default: // a retried publish delivered another copy

@@ -845,7 +845,7 @@ func TestConnect_ResubscribesWithoutBrokerSession(t *testing.T) {
 				WithDialer(dialer),
 				WithAutoReconnect(false),
 				WithCleanSession(tt.cleanSession),
-				WithSubscription("a/b", func(*Client, Message) {}),
+				WithSubscription("a/b", AtMostOnce, func(*Client, Message) {}),
 			)
 			if err != nil {
 				t.Fatalf("Dial: %v", err)

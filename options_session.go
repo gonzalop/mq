@@ -125,16 +125,16 @@ func WithSessionStore(store SessionStore) Option {
 // For clean sessions (CleanSession=true):
 //   - The client will automatically subscribe to this topic on every connection.
 //
-// Optional SubscribeOption arguments (such as WithSubscriptionQoS, WithRetainAsPublished,
-// WithNoLocal, WithRetainHandling, WithSubscriptionIdentifier) can be provided to configure
-// the subscription. Default QoS is AtMostOnce (QoS 0).
-func WithSubscription(topic string, handler MessageHandler, opts ...SubscribeOption) Option {
+// Optional SubscribeOption arguments (such as WithRetainAsPublished, WithNoLocal,
+// WithRetainHandling, WithSubscriptionIdentifier) can be provided to configure
+// the subscription.
+func WithSubscription(topic string, qos QoS, handler MessageHandler, opts ...SubscribeOption) Option {
 	return func(o *clientOptions) {
 		if o.InitialSubscriptions == nil {
 			o.InitialSubscriptions = make(map[string]subscriptionEntry)
 		}
 		subOpts := subscribeOptions{
-			QoS:         AtMostOnce,
+			QoS:         qos,
 			Persistence: true,
 		}
 		for _, opt := range opts {
@@ -177,53 +177,64 @@ func WithSubscription(topic string, handler MessageHandler, opts ...SubscribeOpt
 //	    mq.WithWill("devices/sensor-1/status", []byte("offline"), 1, true))
 //
 // Other clients can subscribe to "devices/+/status" to monitor device connectivity.
-// WithWill sets the Last Will and Testament message.
-// The properties argument is optional and can be used to set Will Properties (MQTT v5.0).
-func WithWill(topic string, payload []byte, qos QoS, retained bool, properties ...*Properties) Option {
+// Optional WillOption arguments (such as WithWillProperties or WithWillDelayInterval)
+// can be provided to configure MQTT v5.0 Will Properties.
+func WithWill(topic string, payload []byte, qos QoS, retained bool, opts ...WillOption) Option {
 	return func(o *clientOptions) {
-		var prevDelay *uint32
-		if o.will != nil && o.will.Properties != nil && o.will.Properties.WillDelayInterval != nil {
-			d := *o.will.Properties.WillDelayInterval
-			prevDelay = &d
-		}
-		o.will = &willMessage{
+		w := &willMessage{
 			Topic:    topic,
 			Payload:  payload,
 			QoS:      qos,
 			Retained: retained,
 		}
-		if len(properties) > 0 && properties[0] != nil {
-			o.will.Properties = properties[0].clone()
+		for _, opt := range opts {
+			if opt != nil {
+				opt(w)
+			}
 		}
-		if prevDelay != nil {
-			if o.will.Properties == nil {
-				o.will.Properties = &Properties{}
-			}
-			if o.will.Properties.WillDelayInterval == nil {
-				o.will.Properties.WillDelayInterval = prevDelay
-			}
+		o.will = w
+	}
+}
+
+// WillOption configures optional properties on a Last Will and Testament (LWT) message.
+type WillOption func(*willMessage)
+
+// WithWillProperties sets MQTT v5.0 properties on the Last Will and Testament message.
+//
+// The provided Properties struct is cloned to prevent aliasing. If WithWillDelayInterval
+// was also specified and props.WillDelayInterval is nil, the delay interval is preserved.
+//
+// This option is ignored when using MQTT v3.1.1.
+func WithWillProperties(props *Properties) WillOption {
+	return func(w *willMessage) {
+		if props == nil {
+			return
+		}
+		var prevDelay *uint32
+		if w.Properties != nil && w.Properties.WillDelayInterval != nil {
+			d := *w.Properties.WillDelayInterval
+			prevDelay = &d
+		}
+		w.Properties = props.clone()
+		if prevDelay != nil && w.Properties.WillDelayInterval == nil {
+			w.Properties.WillDelayInterval = prevDelay
 		}
 	}
 }
 
-// WithWillDelayInterval sets the Will Delay Interval property (in seconds) on the Last Will and Testament message (MQTT v5.0).
+// WithWillDelayInterval sets the Will Delay Interval property (in seconds) on the
+// Last Will and Testament message (MQTT v5.0).
 //
 // In MQTT v5.0, the server delays publishing the Will Message by the specified number of seconds
 // after an ungraceful disconnection. If the client reconnects before this delay expires,
 // the Will Message is not sent.
 //
-// If a Will Message has not already been configured via WithWill, calling this option will create
-// an empty Will Message configuration to hold the property.
-//
 // This option is ignored when using MQTT v3.1.1.
-func WithWillDelayInterval(seconds uint32) Option {
-	return func(o *clientOptions) {
-		if o.will == nil {
-			o.will = &willMessage{}
+func WithWillDelayInterval(seconds uint32) WillOption {
+	return func(w *willMessage) {
+		if w.Properties == nil {
+			w.Properties = &Properties{}
 		}
-		if o.will.Properties == nil {
-			o.will.Properties = &Properties{}
-		}
-		o.will.Properties.WillDelayInterval = &seconds
+		w.Properties.WillDelayInterval = &seconds
 	}
 }

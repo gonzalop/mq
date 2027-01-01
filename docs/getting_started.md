@@ -61,7 +61,7 @@ client, err := mq.DialContext(ctx, server, options...)
 
 > [!TIP]
 > **Pro-Tip: Reconnection Safety**
-> For critical subscriptions, prefer using `mq.WithSubscription(topic, handler)` within your `mq.Dial` options. This guarantees the handler is attached *before* the client connects to the broker, ensuring you don't miss any "immediate" messages delivered by the broker upon session resumption.
+> For critical subscriptions, prefer using `mq.WithSubscription(topic, qos, handler)` within your `mq.Dial` options. This guarantees the handler is attached *before* the client connects to the broker, ensuring you don't miss any "immediate" messages delivered by the broker upon session resumption.
 
 ### Supported URI Schemes
 - `tcp://` or `mqtt://` - Unencrypted (default port 1883)
@@ -109,11 +109,10 @@ client, err := mq.DialContext(ctx, server, options...)
 - `WithRequestResponseInformation(bool)` - Request response topic info (v5.0).
 - `WithSessionExpiryInterval(seconds)` - Set session expiration time (v5.0).
 - `WithSessionStore(store)` - Set storage backend for persistence.
-- `WithSubscription(topic, handler)` - Register persistent subscription.
+- `WithSubscription(topic, qos, handler, opts...)` - Register persistent subscription.
 - `WithTLS(config)` - Set TLS configuration.
 - `WithTopicAliasMaximum(max)` - Set max topic aliases to accept (v5.0).
-- `WithWill(topic, payload, qos, retained)` - Set Last Will and Testament.
-- `WithWillDelayInterval(seconds uint32)` - Set Will Delay Interval for LWT (v5.0).
+- `WithWill(topic, payload, qos, retained, opts...)` - Set Last Will and Testament (supports `WithWillProperties`, `WithWillDelayInterval`).
 - `WithWriteTimeout(duration time.Duration)` - Set write deadline for outgoing packets (default: 30s).
 
 ### Example with Limits
@@ -205,7 +204,6 @@ func(c *mq.Client, msg mq.Message) {
 
 ### Options
 - `WithPersistence(bool)` - Set persistence (default: true). If false, subscription is ephemeral.
-- `WithSubscriptionQoS(qos QoS)` - Set QoS when registering a subscription via `WithSubscription`.
 - `WithNoLocal(bool)` - Prevent receiving own messages (v5.0).
 - `WithRetainAsPublished(bool)` - Keep Retain flag when forwarding (v5.0).
 - `WithRetainHandling(handling RetainHandling)` - Control when to receive retained messages (`mq.RetainHandlingSend`, `mq.RetainHandlingSendIfNew`, `mq.RetainHandlingDoNotSend`) (v5.0).

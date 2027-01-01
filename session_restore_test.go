@@ -210,7 +210,7 @@ func TestLoadSessionState_RestoredHandlerIsWrapped(t *testing.T) {
 	var intercepted, handled atomic.Int32
 	opts := defaultOptions("tcp://localhost:1883")
 	opts.SessionStore = store
-	WithSubscription("a/b", func(*Client, Message) { handled.Add(1) })(opts)
+	WithSubscription("a/b", AtMostOnce, func(*Client, Message) { handled.Add(1) })(opts)
 	WithHandlerInterceptor(func(next MessageHandler) MessageHandler {
 		return func(c *Client, m Message) {
 			intercepted.Add(1)

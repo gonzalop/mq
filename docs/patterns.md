@@ -96,8 +96,9 @@ You can now delay the "Last Will and Testament" (LWT) message. If the client rec
 
 ```go
 mq.Dial(uri,
-    mq.WithWill("status/offline", []byte("dead"), 1, false),
-    mq.WithWillDelayInterval(30), // Delay LWT by 30 seconds
+    mq.WithWill("status/offline", []byte("dead"), 1, false,
+        mq.WithWillDelayInterval(30), // Delay LWT by 30 seconds
+    ),
 )
 ```
 

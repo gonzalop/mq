@@ -40,7 +40,7 @@ func main() {
 
 		// Pro-Tip: Use WithSubscription to ensure the handler is re-attached
 		// if the session is restored from the local store on startup.
-		mq.WithSubscription(topic, func(c *mq.Client, msg mq.Message) {
+		mq.WithSubscription(topic, mq.AtLeastOnce, func(c *mq.Client, msg mq.Message) {
 			fmt.Printf("Received message: %s\n", string(msg.Payload))
 		}),
 	)

@@ -83,7 +83,7 @@ func main() {
 
 > [!TIP]
 > **Pro-Tip: Avoiding Reconnection Races**
-> For subscriptions that should persist across connections, use `mq.WithSubscription(topic, handler)` in your `mq.Dial` options instead of calling `client.Subscribe` after connecting. This ensures the handler is registered *before* the connection is established, preventing a race condition where the server might deliver messages before your client has finished processing the subscription.
+> For subscriptions that should persist across connections, use `mq.WithSubscription(topic, qos, handler)` in your `mq.Dial` options instead of calling `client.Subscribe` after connecting. This ensures the handler is registered *before* the connection is established, preventing a race condition where the server might deliver messages before your client has finished processing the subscription.
 
 ## Performance
 

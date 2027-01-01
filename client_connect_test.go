@@ -366,8 +366,7 @@ func TestProtocolNegotiation(t *testing.T) {
 func TestWithWillDelayInterval(t *testing.T) {
 	options := defaultOptions("tcp://localhost:1883")
 	WithProtocolVersion(ProtocolV50)(options)
-	WithWill("status", []byte("offline"), 1, false)(options)
-	WithWillDelayInterval(120)(options)
+	WithWill("status", []byte("offline"), 1, false, WithWillDelayInterval(120))(options)
 
 	c := &Client{
 		trie:               newTopicTrie(),

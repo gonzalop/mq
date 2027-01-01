@@ -91,7 +91,7 @@ func main() {
 		mq.WithSessionExpiryInterval(0xFFFFFFFF),
 
 		// Pre-register handler for the persistent subscription
-		mq.WithSubscription(topic, func(c *mq.Client, msg mq.Message) {
+		mq.WithSubscription(topic, mq.AtLeastOnce, func(c *mq.Client, msg mq.Message) {
 			fmt.Printf("[Client 2] Received offline message: %s\n", string(msg.Payload))
 			receivedOnce.Do(func() { close(received) })
 		}),

@@ -36,14 +36,6 @@ type subscribeOptions struct {
 // SubscribeOption is a functional option for configuring a subscription.
 type SubscribeOption func(*subscribeOptions)
 
-// WithSubscriptionQoS sets the Quality of Service level for a subscription.
-// Primarily used with WithSubscription; defaults to AtMostOnce (QoS 0).
-func WithSubscriptionQoS(qos QoS) SubscribeOption {
-	return func(o *subscribeOptions) {
-		o.QoS = qos
-	}
-}
-
 // WithSubscribeUserProperty (MQTT v5.0) adds a user property to the subscription.
 // Can be called multiple times; call order and duplicate keys are preserved.
 //
@@ -187,7 +179,6 @@ func (c *Client) Subscribe(ctx context.Context, topic string, qos QoS, handler M
 	for _, opt := range opts {
 		opt(subOpts)
 	}
-	qos = subOpts.QoS
 
 	if err := validateSubscribeOptions(topic, subOpts, c.opts); err != nil {
 		tok := newToken()

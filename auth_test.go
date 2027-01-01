@@ -2,6 +2,7 @@ package mq
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -42,7 +43,7 @@ func (t *tokenAuthenticator) getChallengeCount() int {
 	return t.challengeCount
 }
 
-func (t *tokenAuthenticator) Complete() error {
+func (t *tokenAuthenticator) Complete(_ context.Context, _ []byte) error {
 	return nil
 }
 
@@ -243,7 +244,7 @@ func (a *PingPongAuthenticator) HandleChallenge(_ context.Context, data []byte, 
 	return nil, fmt.Errorf("unexpected challenge: %s", string(data))
 }
 
-func (a *PingPongAuthenticator) Complete() error {
+func (a *PingPongAuthenticator) Complete(_ context.Context, _ []byte) error {
 	return nil
 }
 
@@ -559,7 +560,7 @@ type blockingAuth struct{ block chan struct{} }
 
 func (a *blockingAuth) Method() string                                { return "TEST" }
 func (a *blockingAuth) InitialData(_ context.Context) ([]byte, error) { return nil, nil }
-func (a *blockingAuth) Complete() error                               { return nil }
+func (a *blockingAuth) Complete(_ context.Context, _ []byte) error    { return nil }
 func (a *blockingAuth) HandleChallenge(_ context.Context, _ []byte, _ ReasonCode) ([]byte, error) {
 	if a.block != nil {
 		<-a.block
@@ -608,7 +609,7 @@ func (f *failingAuth) InitialData(_ context.Context) ([]byte, error) {
 	}
 	return nil, nil
 }
-func (f *failingAuth) Complete() error { return nil }
+func (f *failingAuth) Complete(_ context.Context, _ []byte) error { return nil }
 func (f *failingAuth) HandleChallenge(_ context.Context, _ []byte, _ ReasonCode) ([]byte, error) {
 	return nil, f.err
 }
@@ -797,7 +798,7 @@ func (a *trackingAuth) HandleChallenge(_ context.Context, _ []byte, _ ReasonCode
 	}
 	return []byte("resp"), nil
 }
-func (a *trackingAuth) Complete() error {
+func (a *trackingAuth) Complete(_ context.Context, _ []byte) error {
 	if a.onComplete != nil {
 		a.onComplete()
 	}
@@ -1173,7 +1174,7 @@ func (a *ctxCapturingAuth) HandleChallenge(ctx context.Context, _ []byte, _ Reas
 	return []byte("resp"), nil
 }
 
-func (a *ctxCapturingAuth) Complete() error { return nil }
+func (a *ctxCapturingAuth) Complete(_ context.Context, _ []byte) error { return nil }
 
 func TestAuthenticator_ContextPropagation(t *testing.T) {
 	type ctxKey struct{}
@@ -1273,6 +1274,139 @@ func TestAuthenticator_ContextPropagation(t *testing.T) {
 		case <-ctxCancelled:
 		case <-time.After(time.Second):
 			t.Fatal("HandleChallenge context was not cancelled when connection dropped")
+		}
+	})
+}
+
+type completeAuth struct {
+	method   string
+	complete func(ctx context.Context, authData []byte) error
+}
+
+func (a *completeAuth) Method() string                                { return a.method }
+func (a *completeAuth) InitialData(_ context.Context) ([]byte, error) { return []byte("init"), nil }
+func (a *completeAuth) HandleChallenge(_ context.Context, _ []byte, _ ReasonCode) ([]byte, error) {
+	return nil, nil
+}
+func (a *completeAuth) Complete(ctx context.Context, authData []byte) error {
+	if a.complete != nil {
+		return a.complete(ctx, authData)
+	}
+	return nil
+}
+
+func TestAuthenticator_CompleteDataAndFailure(t *testing.T) {
+	type ctxKey struct{}
+
+	t.Run("connect passes CONNACK authData and ctx, and fails Dial on error", func(t *testing.T) {
+		var gotData []byte
+		var gotVal any
+		wantErr := errors.New("bad server signature")
+
+		dialer := DialFunc(func(context.Context, string, string) (net.Conn, error) {
+			cli, srv := net.Pipe()
+			go func() {
+				defer srv.Close()
+				if _, err := packets.ReadPacket(srv, uint8(ProtocolV50), 0); err != nil {
+					return
+				}
+				connack := &packets.ConnackPacket{
+					ReturnCode: packets.ConnAccepted,
+					Properties: &packets.Properties{
+						AuthenticationMethod: "SCRAM",
+						AuthenticationData:   []byte("v=server-sig"),
+						Presence:             packets.PresAuthenticationMethod,
+					},
+				}
+				_, _ = connack.WriteTo(srv)
+			}()
+			return cli, nil
+		})
+
+		auth := &completeAuth{
+			method: "SCRAM",
+			complete: func(ctx context.Context, authData []byte) error {
+				gotVal = ctx.Value(ctxKey{})
+				gotData = append([]byte(nil), authData...)
+				return wantErr
+			},
+		}
+
+		ctx := context.WithValue(context.Background(), ctxKey{}, "dial-val")
+		_, err := DialContext(ctx, "tcp://mock:1883",
+			WithProtocolVersion(ProtocolV50),
+			WithDialer(dialer),
+			WithAutoReconnect(false),
+			WithAuthenticator(auth),
+		)
+		if !errors.Is(err, wantErr) {
+			t.Fatalf("DialContext err = %v, want wrapping %v", err, wantErr)
+		}
+		if gotVal != "dial-val" {
+			t.Errorf("Complete ctx value = %v, want dial-val", gotVal)
+		}
+		if string(gotData) != "v=server-sig" {
+			t.Errorf("Complete authData = %q, want %q", gotData, "v=server-sig")
+		}
+	})
+
+	t.Run("reauth passes AUTH success authData and drops connection on error", func(t *testing.T) {
+		gotDataCh := make(chan []byte, 1)
+		cli, srv := net.Pipe()
+		defer cli.Close()
+		defer srv.Close()
+
+		opts := defaultOptions("tcp://x")
+		opts.ProtocolVersion = ProtocolV50
+		opts.Logger = testLogger()
+		opts.Authenticator = &completeAuth{
+			method: "SCRAM",
+			complete: func(_ context.Context, authData []byte) error {
+				gotDataCh <- append([]byte(nil), authData...)
+				return errors.New("invalid server proof")
+			},
+		}
+
+		c := &Client{
+			opts:     opts,
+			outgoing: make(chan packets.Packet, 4),
+			stop:     make(chan struct{}),
+			conn:     cli,
+			connDone: make(chan struct{}),
+		}
+		c.connected.Store(true)
+		c.reauthInProgress.Store(true)
+
+		c.handleAuth(&packets.AuthPacket{
+			Version:    5,
+			ReasonCode: packets.AuthReasonSuccess,
+			Properties: &packets.Properties{
+				AuthenticationMethod: "SCRAM",
+				AuthenticationData:   []byte("v=reauth-sig"),
+				Presence:             packets.PresAuthenticationMethod,
+			},
+		})
+
+		select {
+		case got := <-gotDataCh:
+			if string(got) != "v=reauth-sig" {
+				t.Errorf("Complete authData = %q, want %q", got, "v=reauth-sig")
+			}
+		case <-time.After(time.Second):
+			t.Fatal("timed out waiting for Complete")
+		}
+
+		select {
+		case pkt := <-c.outgoing:
+			abort, ok := pkt.(*abortPacket)
+			if !ok {
+				t.Fatalf("expected *abortPacket, got %T", pkt)
+			}
+			if abort.ReasonCode != uint8(ReasonCodeNotAuthorized) {
+				t.Errorf("abort ReasonCode = 0x%02x, want 0x%02x", abort.ReasonCode, ReasonCodeNotAuthorized)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("timed out waiting for disconnect on Complete error")
 		}
 	})
 }

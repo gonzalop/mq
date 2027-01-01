@@ -126,9 +126,7 @@ func TestLastWillWithDelay(t *testing.T) {
 			[]byte("I died ungracefully"),
 			1,
 			false, // Retain
-			&mq.Properties{
-				WillDelayInterval: &willDelay,
-			},
+			mq.WithWillDelayInterval(willDelay),
 		),
 	)
 	if err != nil {

@@ -322,12 +322,6 @@ func (c *Client) finalizeConnection(connack *packets.ConnackPacket) error {
 
 	c.opts.Logger.Debug("connection established", "server", c.opts.Server)
 
-	if c.opts.Authenticator != nil {
-		if err := c.opts.Authenticator.Complete(); err != nil {
-			c.opts.Logger.Warn("authenticator complete failed", "error", err)
-		}
-	}
-
 	if c.opts.OnConnect != nil {
 		go func() {
 			c.opts.OnConnect(c)

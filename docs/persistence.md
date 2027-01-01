@@ -64,7 +64,7 @@ client, _ := mq.Dial("tcp://broker:1883",
     mq.WithClientID("my-client-id"),
     mq.WithCleanSession(false),
     mq.WithSessionStore(store),
-    mq.WithSubscription("my/topic", myHandler),
+    mq.WithSubscription("my/topic", mq.AtLeastOnce, myHandler),
 )
 ```
 
@@ -120,7 +120,7 @@ For subscriptions that should always exist, register them in `Dial`. This ensure
 
 ```go
 client, _ := mq.Dial(...,
-    mq.WithSubscription("cmd/restart", handleRestart),
+    mq.WithSubscription("cmd/restart", mq.AtLeastOnce, handleRestart),
 )
 ```
 

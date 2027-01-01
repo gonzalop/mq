@@ -452,7 +452,20 @@ func (c *Client) connect(ctx context.Context) error {
 		return err
 	}
 
-	// 4. Initialize Session
+	// 4. Complete Enhanced Authentication (if configured)
+	if c.opts.Authenticator != nil {
+		var authData []byte
+		if connack.Properties != nil {
+			authData = connack.Properties.AuthenticationData
+		}
+		if err := c.opts.Authenticator.Complete(ctx, authData); err != nil {
+			clearConn()
+			conn.Close()
+			return fmt.Errorf("authentication completion failed: %w", err)
+		}
+	}
+
+	// 5. Initialize Session
 	return c.finalizeConnection(connack)
 }
 

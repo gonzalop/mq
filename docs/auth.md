@@ -20,8 +20,9 @@ type Authenticator interface {
     // the data for the client's AUTH response.
     HandleChallenge(ctx context.Context, challengeData []byte, reasonCode mq.ReasonCode) ([]byte, error)
 
-    // Complete is called when authentication succeeds (CONNACK received).
-    Complete() error
+    // Complete is called when authentication succeeds (CONNACK or AUTH success).
+    // authData contains the server's final Authentication Data property, if any.
+    Complete(ctx context.Context, authData []byte) error
 }
 ```
 

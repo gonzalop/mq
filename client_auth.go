@@ -3,6 +3,7 @@ package mq
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/gonzalop/mq/internal/packets"
 )
@@ -116,9 +117,29 @@ func (c *Client) handleAuth(p *packets.AuthPacket) []packets.Packet {
 			return nil
 		}
 		c.authExchangeCount.Store(0)
+		var authData []byte
+		if p.Properties != nil {
+			authData = p.Properties.AuthenticationData
+		}
+		c.connLock.RLock()
+		connDone := c.connDone
+		c.connLock.RUnlock()
+
 		go func() {
-			if err := c.opts.Authenticator.Complete(); err != nil {
-				c.opts.Logger.Warn("authenticator completion failed", "error", err)
+			completeCtx, cancel := c.connectionContext(connDone)
+			defer cancel()
+
+			err := c.opts.Authenticator.Complete(completeCtx, authData)
+			if connDone != nil {
+				select {
+				case <-connDone:
+					return
+				default:
+				}
+			}
+			if err != nil {
+				c.opts.Logger.Error("authentication completion failed", "error", err)
+				c.dropConnection(ReasonCodeNotAuthorized)
 			}
 		}()
 		return nil
@@ -177,19 +198,8 @@ func (c *Client) handleAuth(p *packets.AuthPacket) []packets.Packet {
 		}
 		defer release()
 
-		challengeCtx, cancel := context.WithCancel(context.Background())
-		done := make(chan struct{})
-		defer close(done)
+		challengeCtx, cancel := c.connectionContext(connDone)
 		defer cancel()
-		go func() {
-			select {
-			case <-done:
-			case <-connDone:
-				cancel()
-			case <-c.stop:
-				cancel()
-			}
-		}()
 
 		responseData, err := c.opts.Authenticator.HandleChallenge(challengeCtx, challengeData, ReasonCode(p.ReasonCode))
 		if err == nil {
@@ -236,6 +246,29 @@ func (c *Client) handleAuth(p *packets.AuthPacket) []packets.Packet {
 	}()
 
 	return nil
+}
+
+// connectionContext returns a context that is cancelled when connDone or c.stop
+// is closed, or when the returned cancel func is called.
+func (c *Client) connectionContext(connDone <-chan struct{}) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-done:
+		case <-connDone:
+			cancel()
+		case <-c.stop:
+			cancel()
+		}
+	}()
+	var once sync.Once
+	return ctx, func() {
+		once.Do(func() {
+			close(done)
+			cancel()
+		})
+	}
 }
 
 // checkAuthFieldLengths rejects authenticator output that is invalid UTF-8 or does

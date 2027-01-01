@@ -104,8 +104,8 @@ func (s *ScramAuthenticator) HandleChallenge(_ context.Context, data []byte, _ m
 	return []byte(finalMsg), nil
 }
 
-func (s *ScramAuthenticator) Complete() error {
-	// In a full implementation, we would verify the server signature here.
+func (s *ScramAuthenticator) Complete(_ context.Context, _ []byte) error {
+	// In a full implementation, verify the server signature in authData here.
 	// ServerSignature := HMAC(ServerKey, AuthMessage)
 	return nil
 }

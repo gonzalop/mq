@@ -98,7 +98,7 @@ func TestDial_OversizedOptionsErrors(t *testing.T) {
 			WithWill(longStr, []byte("offline"), 1, false)(o)
 		}},
 		{"Will Payload", WithWill("status", longBytes, 1, false)},
-		{"Will Property", WithWill("status", []byte("offline"), 1, false, &Properties{ContentType: longStr})},
+		{"Will Property", WithWill("status", []byte("offline"), 1, false, WithWillProperties(&Properties{ContentType: longStr}))},
 	}
 
 	for _, tt := range tests {
