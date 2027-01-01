@@ -78,7 +78,7 @@ func TestConnectPacketLimits(t *testing.T) {
 				requestedKeepAlive: options.KeepAlive,
 			}
 
-			pkt, err := c.buildConnectPacket()
+			pkt, err := c.buildConnectPacket(context.Background())
 			if err != nil {
 				t.Fatalf("buildConnectPacket: %v", err)
 			}
@@ -128,7 +128,7 @@ func TestConnectUserProperties(t *testing.T) {
 	c.requestedKeepAlive = 60 * time.Second
 
 	// 2. Build the CONNECT packet
-	pkt, err := c.buildConnectPacket()
+	pkt, err := c.buildConnectPacket(context.Background())
 	if err != nil {
 		t.Fatalf("buildConnectPacket: %v", err)
 	}
@@ -183,7 +183,7 @@ func TestConnectUserProperties_V311(t *testing.T) {
 	}
 	c.requestedKeepAlive = 60 * time.Second
 
-	pkt, err := c.buildConnectPacket()
+	pkt, err := c.buildConnectPacket(context.Background())
 	if err != nil {
 		t.Fatalf("buildConnectPacket: %v", err)
 	}
@@ -375,7 +375,7 @@ func TestWithWillDelayInterval(t *testing.T) {
 		requestedKeepAlive: options.KeepAlive,
 	}
 
-	pkt, err := c.buildConnectPacket()
+	pkt, err := c.buildConnectPacket(context.Background())
 	if err != nil {
 		t.Fatalf("buildConnectPacket: %v", err)
 	}
@@ -427,7 +427,7 @@ func TestKeepAliveZeroPreservedAcrossServerOverride(t *testing.T) {
 	}
 
 	// 1. Initial connect packet requests 0s keepalive
-	pkt, err := c.buildConnectPacket()
+	pkt, err := c.buildConnectPacket(context.Background())
 	if err != nil {
 		t.Fatalf("buildConnectPacket: %v", err)
 	}
@@ -452,7 +452,7 @@ func TestKeepAliveZeroPreservedAcrossServerOverride(t *testing.T) {
 	c.prepareConnectionState()
 
 	// 4. On reconnect, the CONNECT packet must still request 0s, not 30s!
-	pkt2, err := c.buildConnectPacket()
+	pkt2, err := c.buildConnectPacket(context.Background())
 	if err != nil {
 		t.Fatalf("buildConnectPacket: %v", err)
 	}
@@ -473,7 +473,7 @@ func TestConnectAndConnackUserPropertyList(t *testing.T) {
 		opts: opts,
 	}
 
-	pkt, err := c.buildConnectPacket()
+	pkt, err := c.buildConnectPacket(context.Background())
 	if err != nil {
 		t.Fatalf("buildConnectPacket: %v", err)
 	}
@@ -491,7 +491,7 @@ func TestConnectAndConnackUserPropertyList(t *testing.T) {
 
 	// Verify v3.1.1 ignores WithConnectUserProperty
 	c.opts.ProtocolVersion = ProtocolV311
-	if pktV3, err := c.buildConnectPacket(); err != nil {
+	if pktV3, err := c.buildConnectPacket(context.Background()); err != nil {
 		t.Fatalf("buildConnectPacket: %v", err)
 	} else if pktV3.Properties != nil {
 		t.Fatalf("expected nil properties for v3.1.1, got %+v", pktV3.Properties)
@@ -527,7 +527,7 @@ func TestConnectAndConnackUserPropertyList(t *testing.T) {
 	combinedOpts.ProtocolVersion = ProtocolV50
 	WithConnectUserProperties(map[string]string{"env": "prod"})(combinedOpts)
 	WithConnectUserProperty("env", "canary")(combinedOpts)
-	combinedPkt, err := (&Client{trie: newTopicTrie(), opts: combinedOpts}).buildConnectPacket()
+	combinedPkt, err := (&Client{trie: newTopicTrie(), opts: combinedOpts}).buildConnectPacket(context.Background())
 	if err != nil {
 		t.Fatalf("buildConnectPacket: %v", err)
 	}

@@ -72,7 +72,7 @@ func (c *Client) dialServer(ctx context.Context) (net.Conn, error) {
 }
 
 // buildConnectPacket creates a CONNECT packet with the client's configuration.
-func (c *Client) buildConnectPacket() (*packets.ConnectPacket, error) {
+func (c *Client) buildConnectPacket(ctx context.Context) (*packets.ConnectPacket, error) {
 	// Use the original requested keepalive, not the potentially server-overridden value
 	keepalive := c.requestedKeepAlive
 
@@ -127,7 +127,7 @@ func (c *Client) buildConnectPacket() (*packets.ConnectPacket, error) {
 			pkt.Properties.AuthenticationMethod = c.opts.Authenticator.Method()
 			pkt.Properties.Presence |= packets.PresAuthenticationMethod
 
-			initialData, err := c.opts.Authenticator.InitialData()
+			initialData, err := c.opts.Authenticator.InitialData(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("failed to get initial auth data: %w", err)
 			}
@@ -162,8 +162,8 @@ func (c *Client) buildConnectPacket() (*packets.ConnectPacket, error) {
 }
 
 // sendConnectPacket builds and sends the CONNECT packet.
-func (c *Client) sendConnectPacket(w io.Writer) error {
-	connectPkt, err := c.buildConnectPacket()
+func (c *Client) sendConnectPacket(ctx context.Context, w io.Writer) error {
+	connectPkt, err := c.buildConnectPacket(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to send CONNECT: %w", err)
 	}
@@ -417,7 +417,7 @@ func (c *Client) performHandshake(ctx context.Context, conn net.Conn, r io.Reade
 				return nil, fmt.Errorf("authentication method mismatch in AUTH packet")
 			}
 
-			respData, err := c.opts.Authenticator.HandleChallenge(p.Properties.AuthenticationData, ReasonCode(p.ReasonCode))
+			respData, err := c.opts.Authenticator.HandleChallenge(ctx, p.Properties.AuthenticationData, ReasonCode(p.ReasonCode))
 			if err == nil {
 				err = checkAuthFieldLengths(c.opts.Authenticator.Method(), respData)
 			}

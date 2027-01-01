@@ -2,6 +2,7 @@ package mq
 
 import (
 	"bytes"
+	"context"
 	"net"
 	"testing"
 	"time"
@@ -277,7 +278,7 @@ func TestCompliance_AssignedClientID_Persistence(t *testing.T) {
 	}
 
 	// Verify buildConnectPacket uses the updated ID
-	pkt, err := c.buildConnectPacket()
+	pkt, err := c.buildConnectPacket(context.Background())
 	if err != nil {
 		t.Fatalf("buildConnectPacket: %v", err)
 	}

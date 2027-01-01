@@ -58,7 +58,7 @@ func TestError_v5_v3_Compatibility(t *testing.T) {
 		c.pending[1] = &pendingOp{token: tok, packet: &packets.PublishPacket{PacketID: 1, QoS: 1}, qos: 1}
 
 		puback := &packets.PubackPacket{PacketID: 1, ReasonCode: 0x80, Version: 5}
-		c.handleAck(puback.PacketID, puback.ReasonCode, 1)
+		c.handleAck(puback.PacketID, puback.ReasonCode, puback.Properties, 1)
 
 		err := tok.Error()
 		if err == nil {
@@ -77,7 +77,7 @@ func TestError_v5_v3_Compatibility(t *testing.T) {
 		// In v3, the byte at offset 2 is not a reason code (packet is shorter)
 		// But our internal struct might have it. Let's ensure logic uses version.
 		puback := &packets.PubackPacket{PacketID: 1, ReasonCode: 0x80, Version: 4}
-		c.handleAck(puback.PacketID, puback.ReasonCode, 1)
+		c.handleAck(puback.PacketID, puback.ReasonCode, puback.Properties, 1)
 
 		if err := tok.Error(); err != nil {
 			t.Errorf("Expected nil error for v3 PUBACK, got %v", err)

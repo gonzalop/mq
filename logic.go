@@ -146,7 +146,7 @@ func (c *Client) handleIncoming(pkt packets.Packet) []packets.Packet {
 		return c.handlePublish(p)
 
 	case *packets.PubackPacket:
-		return c.handleAck(p.PacketID, p.ReasonCode, 1)
+		return c.handleAck(p.PacketID, p.ReasonCode, p.Properties, 1)
 
 	case *packets.PubrecPacket:
 		return c.handlePubrec(p)
@@ -155,7 +155,7 @@ func (c *Client) handleIncoming(pkt packets.Packet) []packets.Packet {
 		return c.handlePubrel(p)
 
 	case *packets.PubcompPacket:
-		return c.handleAck(p.PacketID, p.ReasonCode, 2)
+		return c.handleAck(p.PacketID, p.ReasonCode, p.Properties, 2)
 
 	case *packets.SubackPacket:
 		return c.handleSuback(p)
@@ -521,8 +521,26 @@ func (c *Client) finishPublishLocked(op *pendingOp, packetID uint16, err error) 
 	return c.processPublishQueueLocked()
 }
 
+// newAckError constructs an *Error for a rejected v5.0 ACK packet,
+// populating ReasonString and UserProperties when present.
+func newAckError(reasonCode ReasonCode, parent error, props *packets.Properties) *Error {
+	err := &Error{
+		ReasonCode: reasonCode,
+		Parent:     parent,
+	}
+	if props != nil {
+		if props.Presence&packets.PresReasonString != 0 {
+			err.Message = props.ReasonString
+		}
+		if len(props.UserProperties) > 0 {
+			err.UserPropertyList, err.UserProperties = fromPacketUserProperties(props.UserProperties)
+		}
+	}
+	return err
+}
+
 // handleAck processes a PUBACK (expectedQoS == 1) or PUBCOMP (expectedQoS == 2) packet.
-func (c *Client) handleAck(packetID uint16, reasonCode uint8, expectedQoS uint8) []packets.Packet {
+func (c *Client) handleAck(packetID uint16, reasonCode uint8, props *packets.Properties, expectedQoS uint8) []packets.Packet {
 	c.sessionLock.Lock()
 	defer c.sessionLock.Unlock()
 
@@ -544,10 +562,9 @@ func (c *Client) handleAck(packetID uint16, reasonCode uint8, expectedQoS uint8)
 		var err error
 		if c.opts.ProtocolVersion >= ProtocolV50 {
 			op.token.reasonCode = ReasonCode(reasonCode)
+			op.token.properties = toPublicProperties(props)
 			if reasonCode >= 0x80 {
-				err = &Error{
-					ReasonCode: ReasonCode(reasonCode),
-				}
+				err = newAckError(ReasonCode(reasonCode), nil, props)
 			}
 		}
 		return c.finishPublishLocked(op, packetID, err)
@@ -576,7 +593,8 @@ func (c *Client) handlePubrec(p *packets.PubrecPacket) []packets.Packet {
 		if c.opts.ProtocolVersion >= ProtocolV50 {
 			op.token.reasonCode = ReasonCode(p.ReasonCode)
 			if p.ReasonCode >= 0x80 {
-				return c.finishPublishLocked(op, p.PacketID, &Error{ReasonCode: ReasonCode(p.ReasonCode)})
+				op.token.properties = toPublicProperties(p.Properties)
+				return c.finishPublishLocked(op, p.PacketID, newAckError(ReasonCode(p.ReasonCode), nil, p.Properties))
 			}
 		}
 
@@ -622,10 +640,7 @@ func (c *Client) handleSuback(p *packets.SubackPacket) []packets.Packet {
 	for _, code := range p.ReturnCodes {
 		if code >= 0x80 {
 			if c.opts.ProtocolVersion >= ProtocolV50 {
-				err = &Error{
-					ReasonCode: ReasonCode(code),
-					Parent:     ErrSubscriptionFailed,
-				}
+				err = newAckError(ReasonCode(code), ErrSubscriptionFailed, p.Properties)
 			} else {
 				err = ErrSubscriptionFailed
 			}
@@ -644,6 +659,9 @@ func (c *Client) handleSuback(p *packets.SubackPacket) []packets.Packet {
 	// Set reason code from the first return code (Subscribe operates on a single topic)
 	if len(p.ReturnCodes) > 0 {
 		op.token.reasonCode = ReasonCode(p.ReturnCodes[0])
+	}
+	if c.opts.ProtocolVersion >= ProtocolV50 {
+		op.token.properties = toPublicProperties(p.Properties)
 	}
 
 	// Drop filters the server rejected or failed to acknowledge, so they are not routed or
@@ -735,11 +753,10 @@ func (c *Client) handleUnsuback(p *packets.UnsubackPacket) []packets.Packet {
 		if len(p.ReasonCodes) > 0 {
 			op.token.reasonCode = ReasonCode(p.ReasonCodes[0])
 		}
+		op.token.properties = toPublicProperties(p.Properties)
 		for _, code := range p.ReasonCodes {
 			if code >= 0x80 {
-				err = &Error{
-					ReasonCode: ReasonCode(code),
-				}
+				err = newAckError(ReasonCode(code), nil, p.Properties)
 				break
 			}
 		}

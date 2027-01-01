@@ -59,7 +59,7 @@ func (c *Client) Reauthenticate(ctx context.Context) error {
 	}
 
 	// Get initial data for re-auth
-	initialData, err := c.opts.Authenticator.InitialData()
+	initialData, err := c.opts.Authenticator.InitialData(ctx)
 	if err != nil {
 		c.reauthInProgress.Store(false)
 		return fmt.Errorf("failed to get re-auth data: %w", err)
@@ -177,7 +177,21 @@ func (c *Client) handleAuth(p *packets.AuthPacket) []packets.Packet {
 		}
 		defer release()
 
-		responseData, err := c.opts.Authenticator.HandleChallenge(challengeData, ReasonCode(p.ReasonCode))
+		challengeCtx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		defer close(done)
+		defer cancel()
+		go func() {
+			select {
+			case <-done:
+			case <-connDone:
+				cancel()
+			case <-c.stop:
+				cancel()
+			}
+		}()
+
+		responseData, err := c.opts.Authenticator.HandleChallenge(challengeCtx, challengeData, ReasonCode(p.ReasonCode))
 		if err == nil {
 			err = checkAuthFieldLengths(c.opts.Authenticator.Method(), responseData)
 		}

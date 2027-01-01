@@ -25,11 +25,11 @@ func (t *tokenAuthenticator) Method() string {
 	return "TOKEN"
 }
 
-func (t *tokenAuthenticator) InitialData() ([]byte, error) {
+func (t *tokenAuthenticator) InitialData(_ context.Context) ([]byte, error) {
 	return []byte(t.token), nil
 }
 
-func (t *tokenAuthenticator) HandleChallenge(_ []byte, _ ReasonCode) ([]byte, error) {
+func (t *tokenAuthenticator) HandleChallenge(_ context.Context, _ []byte, _ ReasonCode) ([]byte, error) {
 	t.mu.Lock()
 	t.challengeCount++
 	t.mu.Unlock()
@@ -57,7 +57,7 @@ func TestAuthenticatorInCONNECT(t *testing.T) {
 		},
 	}
 
-	pkt, err := client.buildConnectPacket()
+	pkt, err := client.buildConnectPacket(context.Background())
 	if err != nil {
 		t.Fatalf("buildConnectPacket: %v", err)
 	}
@@ -231,12 +231,12 @@ func (a *PingPongAuthenticator) Method() string {
 	return "PING-PONG"
 }
 
-func (a *PingPongAuthenticator) InitialData() ([]byte, error) {
+func (a *PingPongAuthenticator) InitialData(_ context.Context) ([]byte, error) {
 	// Client sends no initial data, just the method
 	return nil, nil
 }
 
-func (a *PingPongAuthenticator) HandleChallenge(data []byte, _ ReasonCode) ([]byte, error) {
+func (a *PingPongAuthenticator) HandleChallenge(_ context.Context, data []byte, _ ReasonCode) ([]byte, error) {
 	if string(data) == "PING" {
 		return []byte("PONG"), nil
 	}
@@ -557,10 +557,10 @@ func TestReauthenticate_HonorsContextWhenOutgoingFull(t *testing.T) {
 
 type blockingAuth struct{ block chan struct{} }
 
-func (a *blockingAuth) Method() string               { return "TEST" }
-func (a *blockingAuth) InitialData() ([]byte, error) { return nil, nil }
-func (a *blockingAuth) Complete() error              { return nil }
-func (a *blockingAuth) HandleChallenge(_ []byte, _ ReasonCode) ([]byte, error) {
+func (a *blockingAuth) Method() string                                { return "TEST" }
+func (a *blockingAuth) InitialData(_ context.Context) ([]byte, error) { return nil, nil }
+func (a *blockingAuth) Complete() error                               { return nil }
+func (a *blockingAuth) HandleChallenge(_ context.Context, _ []byte, _ ReasonCode) ([]byte, error) {
 	if a.block != nil {
 		<-a.block
 	}
@@ -602,14 +602,14 @@ type failingAuth struct {
 }
 
 func (f *failingAuth) Method() string { return f.method }
-func (f *failingAuth) InitialData() ([]byte, error) {
+func (f *failingAuth) InitialData(_ context.Context) ([]byte, error) {
 	if f.initErr != nil {
 		return nil, f.initErr
 	}
 	return nil, nil
 }
 func (f *failingAuth) Complete() error { return nil }
-func (f *failingAuth) HandleChallenge(_ []byte, _ ReasonCode) ([]byte, error) {
+func (f *failingAuth) HandleChallenge(_ context.Context, _ []byte, _ ReasonCode) ([]byte, error) {
 	return nil, f.err
 }
 
@@ -789,9 +789,9 @@ type trackingAuth struct {
 	onChallenge func()
 }
 
-func (a *trackingAuth) Method() string               { return a.method }
-func (a *trackingAuth) InitialData() ([]byte, error) { return []byte("init"), nil }
-func (a *trackingAuth) HandleChallenge(_ []byte, _ ReasonCode) ([]byte, error) {
+func (a *trackingAuth) Method() string                                { return a.method }
+func (a *trackingAuth) InitialData(_ context.Context) ([]byte, error) { return []byte("init"), nil }
+func (a *trackingAuth) HandleChallenge(_ context.Context, _ []byte, _ ReasonCode) ([]byte, error) {
 	if a.onChallenge != nil {
 		a.onChallenge()
 	}
@@ -1144,4 +1144,135 @@ func TestTakeResendLocked_SkipsAuthPackets(t *testing.T) {
 	if len(resend) != 1 || resend[0] != pubPkt {
 		t.Fatalf("takeResendLocked = %#v, want only non-AUTH publish packet", resend)
 	}
+}
+
+type ctxCapturingAuth struct {
+	mu           sync.Mutex
+	initCtx      context.Context
+	challengeCtx context.Context
+	onChallenge  func(ctx context.Context)
+}
+
+func (a *ctxCapturingAuth) Method() string { return "CTX" }
+
+func (a *ctxCapturingAuth) InitialData(ctx context.Context) ([]byte, error) {
+	a.mu.Lock()
+	a.initCtx = ctx
+	a.mu.Unlock()
+	return []byte("init"), nil
+}
+
+func (a *ctxCapturingAuth) HandleChallenge(ctx context.Context, _ []byte, _ ReasonCode) ([]byte, error) {
+	a.mu.Lock()
+	a.challengeCtx = ctx
+	cb := a.onChallenge
+	a.mu.Unlock()
+	if cb != nil {
+		cb(ctx)
+	}
+	return []byte("resp"), nil
+}
+
+func (a *ctxCapturingAuth) Complete() error { return nil }
+
+func TestAuthenticator_ContextPropagation(t *testing.T) {
+	type ctxKey struct{}
+
+	t.Run("connect and handshake receive caller context", func(t *testing.T) {
+		auth := &ctxCapturingAuth{}
+		c := &Client{
+			trie: newTopicTrie(),
+			opts: &clientOptions{
+				ProtocolVersion: ProtocolV50,
+				Authenticator:   auth,
+				ConnectTimeout:  5 * time.Second,
+				Logger:          testLogger(),
+			},
+		}
+
+		ctx := context.WithValue(context.Background(), ctxKey{}, "dial-val")
+		if _, err := c.buildConnectPacket(ctx); err != nil {
+			t.Fatalf("buildConnectPacket: %v", err)
+		}
+		if auth.initCtx == nil || auth.initCtx.Value(ctxKey{}) != "dial-val" {
+			t.Fatalf("InitialData ctx value = %v, want dial-val", auth.initCtx)
+		}
+
+		cli, srv := net.Pipe()
+		defer cli.Close()
+		defer srv.Close()
+
+		go func() {
+			authPkt := &packets.AuthPacket{
+				Version:    5,
+				ReasonCode: packets.AuthReasonContinue,
+				Properties: &packets.Properties{
+					AuthenticationMethod: "CTX",
+					AuthenticationData:   []byte("c1"),
+					Presence:             packets.PresAuthenticationMethod,
+				},
+			}
+			_, _ = authPkt.WriteTo(srv)
+			_, _ = packets.ReadPacket(srv, 5, 0)
+			connack := &packets.ConnackPacket{ReturnCode: 0, Properties: &packets.Properties{}}
+			_, _ = connack.WriteTo(srv)
+		}()
+
+		if _, err := c.performHandshake(ctx, cli, cli, cli); err != nil {
+			t.Fatalf("performHandshake: %v", err)
+		}
+		if auth.challengeCtx == nil || auth.challengeCtx.Value(ctxKey{}) != "dial-val" {
+			t.Fatalf("HandleChallenge ctx value = %v, want dial-val", auth.challengeCtx)
+		}
+	})
+
+	t.Run("reauthenticate passes caller ctx and cancels challenge on disconnect", func(t *testing.T) {
+		ctxCancelled := make(chan struct{})
+		started := make(chan struct{})
+		auth := &ctxCapturingAuth{
+			onChallenge: func(ctx context.Context) {
+				close(started)
+				<-ctx.Done()
+				close(ctxCancelled)
+			},
+		}
+
+		connDone := make(chan struct{})
+		opts := defaultOptions("tcp://x")
+		opts.ProtocolVersion = ProtocolV50
+		opts.Authenticator = auth
+		opts.Logger = testLogger()
+		c := &Client{
+			opts:     opts,
+			outgoing: make(chan packets.Packet, 4),
+			stop:     make(chan struct{}),
+			connDone: connDone,
+		}
+		c.connected.Store(true)
+
+		reauthCtx := context.WithValue(context.Background(), ctxKey{}, "reauth-val")
+		if err := c.Reauthenticate(reauthCtx); err != nil {
+			t.Fatalf("Reauthenticate: %v", err)
+		}
+		if auth.initCtx == nil || auth.initCtx.Value(ctxKey{}) != "reauth-val" {
+			t.Fatalf("Reauthenticate InitialData ctx = %v, want reauth-val", auth.initCtx)
+		}
+
+		c.handleAuth(&packets.AuthPacket{
+			Version:    5,
+			ReasonCode: packets.AuthReasonContinue,
+			Properties: &packets.Properties{
+				AuthenticationMethod: "CTX",
+				Presence:             packets.PresAuthenticationMethod,
+			},
+		})
+		<-started
+
+		close(connDone)
+		select {
+		case <-ctxCancelled:
+		case <-time.After(time.Second):
+			t.Fatal("HandleChallenge context was not cancelled when connection dropped")
+		}
+	})
 }

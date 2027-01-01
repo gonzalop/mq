@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -29,7 +30,7 @@ func (s *ScramAuthenticator) Method() string {
 }
 
 // InitialData sends the client-first-message: n,,n=user,r=nonce
-func (s *ScramAuthenticator) InitialData() ([]byte, error) {
+func (s *ScramAuthenticator) InitialData(_ context.Context) ([]byte, error) {
 	// Generate random client nonce
 	nonce := make([]byte, 16)
 	if _, err := rand.Read(nonce); err != nil {
@@ -46,7 +47,7 @@ func (s *ScramAuthenticator) InitialData() ([]byte, error) {
 }
 
 // HandleChallenge processes the server-first-message and returns client-final-message
-func (s *ScramAuthenticator) HandleChallenge(data []byte, _ mq.ReasonCode) ([]byte, error) {
+func (s *ScramAuthenticator) HandleChallenge(_ context.Context, data []byte, _ mq.ReasonCode) ([]byte, error) {
 	// Parse server-first-message: r=nonce,s=salt,i=iter
 	parts := parseSCRAMMessage(string(data))
 

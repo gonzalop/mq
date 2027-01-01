@@ -123,7 +123,7 @@ func TestSendConnect_OversizedAuthDataErrors(t *testing.T) {
 		},
 	}
 
-	err := c.sendConnectPacket(io.Discard)
+	err := c.sendConnectPacket(context.Background(), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "authentication data length 65536 exceeds maximum 65535") {
 		t.Fatalf("sendConnectPacket() error = %v, want authentication data length error", err)
 	}

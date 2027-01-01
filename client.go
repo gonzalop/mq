@@ -431,7 +431,7 @@ func (c *Client) connect(ctx context.Context) error {
 	}
 
 	// 1. Send CONNECT
-	if err := c.sendConnectPacket(cw); err != nil {
+	if err := c.sendConnectPacket(ctx, cw); err != nil {
 		stopClose()
 		clearConn()
 		conn.Close()

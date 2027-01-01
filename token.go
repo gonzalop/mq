@@ -61,6 +61,15 @@ type Token interface {
 	// Only valid after the token has completed (Wait returned or Done channel closed).
 	ReasonCode() ReasonCode
 
+	// Properties returns the MQTT v5.0 properties from the server's acknowledgment
+	// (such as ReasonString or UserProperties on PUBACK, PUBREC, PUBCOMP, SUBACK,
+	// or UNSUBACK).
+	//
+	// Returns nil if no properties were sent by the server, or for MQTT v3.1.1
+	// connections. Only valid after the token has completed (Wait returned or
+	// Done channel closed).
+	Properties() *Properties
+
 	// Dropped returns true if the message was dropped due to a full internal buffer (QoS 0).
 	// This only occurs when Using QoS0LimitPolicyDrop.
 	Dropped() bool
@@ -71,6 +80,7 @@ type token struct {
 	done       chan struct{}
 	err        error
 	reasonCode ReasonCode
+	properties *Properties
 	dropped    bool
 	once       sync.Once
 }
@@ -122,6 +132,11 @@ func (t *token) Error() error {
 // ReasonCode returns the MQTT v5.0 reason code from the server's acknowledgment.
 func (t *token) ReasonCode() ReasonCode {
 	return t.reasonCode
+}
+
+// Properties returns the MQTT v5.0 properties from the server's acknowledgment.
+func (t *token) Properties() *Properties {
+	return t.properties
 }
 
 // Dropped returns true if the message was dropped due to a full internal buffer.

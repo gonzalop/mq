@@ -1,5 +1,7 @@
 package mq
 
+import "context"
+
 // Authenticator handles the authentication exchange for a specific authentication method.
 //
 // Users implement this interface to provide custom authentication logic for
@@ -7,9 +9,9 @@ package mq
 // challenge/response mechanisms such as SCRAM, OAuth, Kerberos, or custom methods.
 //
 // The authentication flow:
-//  1. InitialData() is called to get data for CONNECT packet
-//  2. HandleChallenge() is called for each AUTH packet from server
-//  3. Complete() is called when CONNACK is received (authentication succeeded)
+//  1. InitialData(ctx) is called to get data for CONNECT (or re-auth AUTH)
+//  2. HandleChallenge(ctx, data, code) is called for each AUTH packet from server
+//  3. Complete() is called when CONNACK (or AUTH success) is received
 //
 // Example implementation (simple token):
 //
@@ -21,11 +23,11 @@ package mq
 //	    return "TOKEN"
 //	}
 //
-//	func (t *TokenAuth) InitialData() ([]byte, error) {
+//	func (t *TokenAuth) InitialData(ctx context.Context) ([]byte, error) {
 //	    return []byte(t.token), nil
 //	}
 //
-//	func (t *TokenAuth) HandleChallenge(data []byte, code mq.ReasonCode) ([]byte, error) {
+//	func (t *TokenAuth) HandleChallenge(ctx context.Context, data []byte, code mq.ReasonCode) ([]byte, error) {
 //	    return nil, fmt.Errorf("unexpected challenge")
 //	}
 //
@@ -41,14 +43,19 @@ type Authenticator interface {
 	// The method name should match what the server expects.
 	Method() string
 
-	// InitialData returns the initial authentication data to send in CONNECT.
+	// InitialData returns the initial authentication data to send in CONNECT
+	// (or in the initiating AUTH packet during Reauthenticate).
 	//
-	// This data is included in the CONNECT packet's AuthenticationData property.
+	// This data is included in the packet's AuthenticationData property.
 	// Return nil or empty slice if no initial data is needed.
 	//
 	// For SCRAM, this would be the client-first-message.
 	// For OAuth, this might be an access token.
-	InitialData() ([]byte, error)
+	//
+	// During the initial connection, ctx is the DialContext context (bounded by
+	// ConnectTimeout when using Dial or auto-reconnect). During Reauthenticate,
+	// ctx is the caller's context.
+	InitialData(ctx context.Context) ([]byte, error)
 
 	// HandleChallenge processes a challenge from the server and returns response data.
 	//
@@ -61,13 +68,15 @@ type Authenticator interface {
 	// Return an error if the challenge cannot be processed or authentication fails.
 	//
 	// During the initial connection, this method is called synchronously as part of
-	// the handshake, so its running time counts against ConnectTimeout.
+	// the handshake with the DialContext context (bounded by ConnectTimeout when
+	// using Dial or auto-reconnect).
 	//
 	// During re-authentication, it is called in its own goroutine and does not block
-	// processing of PUBLISH, PUBACK, and other packets; the response is sent when it
-	// returns. Because it runs on a goroutine owned by the client, any state it shares
-	// with the rest of your code must be safe for concurrent use.
-	HandleChallenge(challengeData []byte, reasonCode ReasonCode) ([]byte, error)
+	// processing of PUBLISH, PUBACK, and other packets; ctx is cancelled if the
+	// connection drops or the client stops. Because it runs on a goroutine owned by
+	// the client, any state it shares with the rest of your code must be safe for
+	// concurrent use.
+	HandleChallenge(ctx context.Context, challengeData []byte, reasonCode ReasonCode) ([]byte, error)
 
 	// Complete is called when authentication succeeds (CONNACK received).
 	//

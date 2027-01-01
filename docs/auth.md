@@ -11,13 +11,14 @@ type Authenticator interface {
     // Method returns the name of the authentication method (e.g., "SCRAM-SHA-256").
     Method() string
 
-    // InitialData returns the data to be sent in the CONNECT packet.
+    // InitialData returns the data to be sent in the CONNECT packet
+    // (or initiating AUTH packet during re-authentication).
     // Return nil if no initial data is required.
-    InitialData() ([]byte, error)
+    InitialData(ctx context.Context) ([]byte, error)
 
     // HandleChallenge processes an AUTH packet from the server and returns 
     // the data for the client's AUTH response.
-    HandleChallenge(challengeData []byte, reasonCode mq.ReasonCode) ([]byte, error)
+    HandleChallenge(ctx context.Context, challengeData []byte, reasonCode mq.ReasonCode) ([]byte, error)
 
     // Complete is called when authentication succeeds (CONNACK received).
     Complete() error
@@ -79,4 +80,4 @@ if err := client.Reauthenticate(ctx); err != nil {
 }
 ```
 
-This will trigger the `Authenticator.InitialData()` and start a new `AUTH` exchange over the current connection. Only one re-authentication exchange can be active at a time (overlapping `Reauthenticate` calls return an error), and unsolicited or overlapping server `AUTH` packets drop the connection with `ProtocolError`.
+This will trigger `Authenticator.InitialData(ctx)` and start a new `AUTH` exchange over the current connection. During re-authentication, `HandleChallenge` receives a context that is cancelled if the connection drops or the client stops. Only one re-authentication exchange can be active at a time (overlapping `Reauthenticate` calls return an error), and unsolicited or overlapping server `AUTH` packets drop the connection with `ProtocolError`.
