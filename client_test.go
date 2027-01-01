@@ -772,12 +772,12 @@ func TestValidateConnack(t *testing.T) {
 				}
 
 				if tt.version == ProtocolV50 && tt.reasonStr != "" {
-					if mqttErr, ok := errors.AsType[*MqttError](err); ok {
+					if mqttErr, ok := errors.AsType[*Error](err); ok {
 						if mqttErr.Message != tt.reasonStr {
-							t.Errorf("MqttError.Message = %q, want %q", mqttErr.Message, tt.reasonStr)
+							t.Errorf("Error.Message = %q, want %q", mqttErr.Message, tt.reasonStr)
 						}
 					} else {
-						t.Errorf("expected MqttError, got %T", err)
+						t.Errorf("expected Error, got %T", err)
 					}
 				}
 			}

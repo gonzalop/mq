@@ -53,9 +53,9 @@ var (
 	ErrPacketExceedsServerMax = errors.New("mqtt: packet size exceeds server maximum")
 )
 
-// MqttError represents an error returned by the MQTT server, including
+// Error represents an error returned by the MQTT server, including
 // the MQTT v5.0 reason code and optional diagnostic/redirect properties.
-type MqttError struct {
+type Error struct {
 	ReasonCode       ReasonCode
 	Message          string
 	Parent           error
@@ -64,7 +64,7 @@ type MqttError struct {
 	UserPropertyList []UserProperty    // Nil if not set; wire order with duplicate keys
 }
 
-func (e *MqttError) Error() string {
+func (e *Error) Error() string {
 	if e.Message != "" {
 		return fmt.Sprintf("mqtt error (0x%02X): %s", uint8(e.ReasonCode), e.Message)
 	}
@@ -74,12 +74,12 @@ func (e *MqttError) Error() string {
 	return fmt.Sprintf("mqtt error (0x%02X)", uint8(e.ReasonCode))
 }
 
-func (e *MqttError) Unwrap() error {
+func (e *Error) Unwrap() error {
 	return e.Parent
 }
 
 // Is implements the errors.Is interface, allowing checks against ReasonCode constants.
-func (e *MqttError) Is(target error) bool {
+func (e *Error) Is(target error) bool {
 	if rc, ok := target.(ReasonCode); ok {
 		return e.ReasonCode == rc
 	}

@@ -11,9 +11,9 @@ import (
 	"github.com/gonzalop/mq/internal/packets"
 )
 
-func TestMqttError(t *testing.T) {
+func TestError(t *testing.T) {
 	t.Run("errors.Is", func(t *testing.T) {
-		err := &MqttError{ReasonCode: ReasonCodeUnspecifiedError}
+		err := &Error{ReasonCode: ReasonCodeUnspecifiedError}
 		if !errors.Is(err, ReasonCodeUnspecifiedError) {
 			t.Error("errors.Is should return true for matching code")
 		}
@@ -21,18 +21,18 @@ func TestMqttError(t *testing.T) {
 			t.Error("errors.Is should return false for different code")
 		}
 		if errors.Is(errors.New("other"), ReasonCodeUnspecifiedError) {
-			t.Error("errors.Is should return false for non-MqttError")
+			t.Error("errors.Is should return false for non-Error")
 		}
 	})
 
 	t.Run("Error formatting", func(t *testing.T) {
-		err := &MqttError{ReasonCode: ReasonCodeUnspecifiedError, Message: "failed"}
+		err := &Error{ReasonCode: ReasonCodeUnspecifiedError, Message: "failed"}
 		expected := "mqtt error (0x80): failed"
 		if err.Error() != expected {
 			t.Errorf("Expected %q, got %q", expected, err.Error())
 		}
 
-		errNoMsg := &MqttError{ReasonCode: ReasonCodeMalformedPacket}
+		errNoMsg := &Error{ReasonCode: ReasonCodeMalformedPacket}
 		expectedNoMsg := "mqtt error (0x81)"
 		if errNoMsg.Error() != expectedNoMsg {
 			t.Errorf("Expected %q, got %q", expectedNoMsg, errNoMsg.Error())
@@ -40,7 +40,7 @@ func TestMqttError(t *testing.T) {
 	})
 }
 
-func TestMqttError_v5_v3_Compatibility(t *testing.T) {
+func TestError_v5_v3_Compatibility(t *testing.T) {
 	setupClient := func(version ProtocolVersion) *Client {
 		return &Client{trie: newTopicTrie(),
 			opts: &clientOptions{
@@ -125,7 +125,7 @@ func TestMqttError_v5_v3_Compatibility(t *testing.T) {
 			t.Fatal("Expected error")
 		}
 		if errors.Is(err, ReasonCodeUnspecifiedError) {
-			t.Error("Should NOT be MqttError for v3.1.1")
+			t.Error("Should NOT be Error for v3.1.1")
 		}
 		if err != ErrSubscriptionFailed {
 			t.Errorf("Expected ErrSubscriptionFailed, got %v", err)
@@ -153,9 +153,9 @@ func TestMqttError_v5_v3_Compatibility(t *testing.T) {
 		}
 	})
 
-	t.Run("MqttError with ReasonString", func(t *testing.T) {
+	t.Run("Error with ReasonString", func(t *testing.T) {
 		// This simulates the logic in client_connection.go for CONNACK
-		err := &MqttError{
+		err := &Error{
 			ReasonCode: ReasonCodeUnspecifiedError,
 			Message:    "server busy",
 			Parent:     ErrConnectionRefused,
@@ -239,9 +239,9 @@ func TestRejectedConnackProperties(t *testing.T) {
 		}
 
 		err := c.validateConnack(clientConn, connack)
-		var mErr *MqttError
+		var mErr *Error
 		if !errors.As(err, &mErr) {
-			t.Fatalf("expected *MqttError, got %T: %v", err, err)
+			t.Fatalf("expected *Error, got %T: %v", err, err)
 		}
 		if !errors.Is(err, ReasonCodeUseAnotherServer) {
 			t.Errorf("errors.Is(err, ReasonCodeUseAnotherServer) = false, err = %v", err)
@@ -296,9 +296,9 @@ func TestRejectedConnackProperties(t *testing.T) {
 		err := c.validateConnack(clientConn, &packets.ConnackPacket{
 			ReturnCode: uint8(ReasonCodeNotAuthorized),
 		})
-		var mErr *MqttError
+		var mErr *Error
 		if !errors.As(err, &mErr) {
-			t.Fatalf("expected *MqttError, got %T: %v", err, err)
+			t.Fatalf("expected *Error, got %T: %v", err, err)
 		}
 		if mErr.ServerReference != "" {
 			t.Errorf("ServerReference = %q, want empty", mErr.ServerReference)
@@ -362,9 +362,9 @@ func TestRejectedConnackProperties(t *testing.T) {
 			t.Fatalf("mock server error: %v", sErr)
 		}
 
-		var mErr *MqttError
+		var mErr *Error
 		if !errors.As(err, &mErr) {
-			t.Fatalf("expected *MqttError, got %T: %v", err, err)
+			t.Fatalf("expected *Error, got %T: %v", err, err)
 		}
 		if !errors.Is(err, ReasonCodeServerMoved) {
 			t.Errorf("errors.Is(err, ReasonCodeServerMoved) = false, err = %v", err)

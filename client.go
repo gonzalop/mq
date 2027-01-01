@@ -284,10 +284,10 @@ func DialContext(ctx context.Context, server string, opts ...Option) (*Client, e
 			isProtoError := false
 			if errors.Is(err, ErrUnacceptableProtocolVersion) {
 				isProtoError = true
-			} else if mqErr, ok := err.(*MqttError); ok && mqErr.ReasonCode == 0x84 {
+			} else if mqErr, ok := err.(*Error); ok && mqErr.ReasonCode == 0x84 {
 				// 0x84 is MQTT v5.0 "Unsupported Protocol Version"
 				isProtoError = true
-			} else if mqErr, ok := err.(*MqttError); ok && mqErr.ReasonCode == ReasonCode(packets.ConnRefusedUnacceptableProtocol) {
+			} else if mqErr, ok := err.(*Error); ok && mqErr.ReasonCode == ReasonCode(packets.ConnRefusedUnacceptableProtocol) {
 				// Some servers might return 0x01 even in v5.0-like responses
 				isProtoError = true
 			}

@@ -190,7 +190,7 @@ func (c *Client) validateConnack(conn net.Conn, connack *packets.ConnackPacket) 
 	}
 
 	if c.opts.ProtocolVersion >= ProtocolV50 {
-		err := &MqttError{
+		err := &Error{
 			ReasonCode: ReasonCode(connack.ReturnCode),
 			Parent:     ErrConnectionRefused,
 		}

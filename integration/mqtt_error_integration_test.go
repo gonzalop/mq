@@ -8,7 +8,7 @@ import (
 	"github.com/gonzalop/mq"
 )
 
-func TestMqttErrorIntegration_Subscribe_Restricted(t *testing.T) {
+func TestErrorIntegration_Subscribe_Restricted(t *testing.T) {
 	t.Parallel()
 	server, cleanup := startMosquitto(t, "")
 	defer cleanup()
@@ -31,10 +31,10 @@ func TestMqttErrorIntegration_Subscribe_Restricted(t *testing.T) {
 
 		err = token.Wait(ctx)
 		if err != nil {
-			if mErr, ok := err.(*mq.MqttError); ok {
-				t.Logf("Received MqttError as expected: %v", mErr)
+			if mErr, ok := err.(*mq.Error); ok {
+				t.Logf("Received Error as expected: %v", mErr)
 			} else {
-				t.Logf("Received error, but not MqttError: %T %v", err, err)
+				t.Logf("Received error, but not Error: %T %v", err, err)
 			}
 		} else {
 			t.Log("Subscription succeeded (server is permissive)")

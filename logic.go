@@ -545,7 +545,7 @@ func (c *Client) handleAck(packetID uint16, reasonCode uint8, expectedQoS uint8)
 		if c.opts.ProtocolVersion >= ProtocolV50 {
 			op.token.reasonCode = ReasonCode(reasonCode)
 			if reasonCode >= 0x80 {
-				err = &MqttError{
+				err = &Error{
 					ReasonCode: ReasonCode(reasonCode),
 				}
 			}
@@ -576,7 +576,7 @@ func (c *Client) handlePubrec(p *packets.PubrecPacket) []packets.Packet {
 		if c.opts.ProtocolVersion >= ProtocolV50 {
 			op.token.reasonCode = ReasonCode(p.ReasonCode)
 			if p.ReasonCode >= 0x80 {
-				return c.finishPublishLocked(op, p.PacketID, &MqttError{ReasonCode: ReasonCode(p.ReasonCode)})
+				return c.finishPublishLocked(op, p.PacketID, &Error{ReasonCode: ReasonCode(p.ReasonCode)})
 			}
 		}
 
@@ -622,7 +622,7 @@ func (c *Client) handleSuback(p *packets.SubackPacket) []packets.Packet {
 	for _, code := range p.ReturnCodes {
 		if code >= 0x80 {
 			if c.opts.ProtocolVersion >= ProtocolV50 {
-				err = &MqttError{
+				err = &Error{
 					ReasonCode: ReasonCode(code),
 					Parent:     ErrSubscriptionFailed,
 				}
@@ -737,7 +737,7 @@ func (c *Client) handleUnsuback(p *packets.UnsubackPacket) []packets.Packet {
 		}
 		for _, code := range p.ReasonCodes {
 			if code >= 0x80 {
-				err = &MqttError{
+				err = &Error{
 					ReasonCode: ReasonCode(code),
 				}
 				break

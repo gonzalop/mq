@@ -130,8 +130,8 @@ func TestHandlePubcomp_V5_Error(t *testing.T) {
 		err := tkn.Error()
 		if err == nil {
 			t.Error("expected error, got nil")
-		} else if mqttErr, ok := err.(*MqttError); !ok || mqttErr.ReasonCode != ReasonCode(0x92) {
-			t.Errorf("expected MqttError with code 0x92, got %v", err)
+		} else if mqttErr, ok := err.(*Error); !ok || mqttErr.ReasonCode != ReasonCode(0x92) {
+			t.Errorf("expected Error with code 0x92, got %v", err)
 		}
 	case <-time.After(100 * time.Millisecond):
 		t.Error("token should be completed")
@@ -226,7 +226,7 @@ func TestHandlePubcomp_WithSessionStore(t *testing.T) {
 func TestHandlePubcomp_WithSessionStore_Error(t *testing.T) {
 	// Setup client with session store that returns error
 	store := &MockLogicSessionStore{
-		deleteError: &MqttError{ReasonCode: ReasonCode(0x80)}, // Generic error
+		deleteError: &Error{ReasonCode: ReasonCode(0x80)}, // Generic error
 	}
 	opts := defaultOptions("tcp://localhost:1883")
 	opts.SessionStore = store

@@ -231,7 +231,7 @@ func TestRejectedSubscription_NotResubscribed(t *testing.T) {
 				t.Fatalf("denied subscribe error = %v, want ErrSubscriptionFailed", err)
 			}
 			if version == mq.ProtocolV50 {
-				var mErr *mq.MqttError
+				var mErr *mq.Error
 				if !errors.As(err, &mErr) || mErr.ReasonCode != mq.ReasonCodeNotAuthorized {
 					t.Errorf("denied subscribe error = %v, want reason code 0x87 (not authorized)", err)
 				}
