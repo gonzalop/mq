@@ -295,7 +295,7 @@ type PersistedPublish struct {
 	Payload    []byte
 	QoS        QoS
 	Retain     bool
-	Properties *PublishProperties
+	Properties *Properties
 }
 
 // PersistedSubscription represents a subscription for persistence.
@@ -303,18 +303,6 @@ type PersistedPublish struct {
 type PersistedSubscription struct {
 	QoS     QoS
 	Options *PersistedSubscriptionOptions
-}
-
-// PublishProperties represents MQTT v5.0 publish properties for persistence.
-type PublishProperties struct {
-	PayloadFormat    *PayloadFormat
-	MessageExpiry    *uint32
-	TopicAlias       *uint16
-	ResponseTopic    string
-	CorrelationData  []byte
-	UserProperties   map[string]string
-	UserPropertyList []UserProperty // Wire order with duplicate keys; preferred over UserProperties when set.
-	ContentType      string
 }
 
 // PersistedSubscriptionOptions represents MQTT v5.0 subscription options for persistence.

@@ -117,78 +117,24 @@ func (c *Client) checkSessionPresent(sessionPresent bool) error {
 // --- Conversion Helpers ---
 
 func (c *Client) convertToPersistedPublish(req *publishRequest) *PersistedPublish {
-	p := &PersistedPublish{
-		Topic:   req.packet.Topic,
-		Payload: req.packet.Payload,
-		QoS:     QoS(req.packet.QoS),
-		Retain:  req.packet.Retain,
+	return &PersistedPublish{
+		Topic:      req.packet.Topic,
+		Payload:    req.packet.Payload,
+		QoS:        QoS(req.packet.QoS),
+		Retain:     req.packet.Retain,
+		Properties: toPublicProperties(req.packet.Properties),
 	}
-
-	if req.packet.Properties != nil {
-		p.Properties = &PublishProperties{
-			MessageExpiry:   &req.packet.Properties.MessageExpiryInterval,
-			ResponseTopic:   req.packet.Properties.ResponseTopic,
-			CorrelationData: req.packet.Properties.CorrelationData,
-			ContentType:     req.packet.Properties.ContentType,
-		}
-
-		if req.packet.Properties.Presence&packets.PresPayloadFormatIndicator != 0 {
-			pf := PayloadFormat(req.packet.Properties.PayloadFormatIndicator)
-			p.Properties.PayloadFormat = &pf
-		}
-		if req.packet.Properties.Presence&packets.PresMessageExpiryInterval == 0 {
-			p.Properties.MessageExpiry = nil
-		}
-
-		if n := len(req.packet.Properties.UserProperties); n > 0 {
-			p.Properties.UserPropertyList, p.Properties.UserProperties = fromPacketUserProperties(req.packet.Properties.UserProperties)
-		}
-	}
-
-	return p
 }
 
 func (c *Client) convertFromPersistedPublish(p *PersistedPublish) *pendingOp {
-	// Reconstruct the pending operation
 	pkt := &packets.PublishPacket{
-		Topic:    p.Topic,
-		Payload:  p.Payload,
-		QoS:      uint8(p.QoS),
-		Retain:   p.Retain,
-		PacketID: 0, // Will be set by caller
-		Version:  uint8(c.opts.ProtocolVersion),
-	}
-
-	if p.Properties != nil {
-		pkt.Properties = &packets.Properties{
-			ResponseTopic:   p.Properties.ResponseTopic,
-			CorrelationData: p.Properties.CorrelationData,
-			ContentType:     p.Properties.ContentType,
-		}
-
-		if p.Properties.PayloadFormat != nil {
-			pkt.Properties.PayloadFormatIndicator = uint8(*p.Properties.PayloadFormat)
-			pkt.Properties.Presence |= packets.PresPayloadFormatIndicator
-		}
-		if p.Properties.MessageExpiry != nil {
-			pkt.Properties.MessageExpiryInterval = *p.Properties.MessageExpiry
-			pkt.Properties.Presence |= packets.PresMessageExpiryInterval
-		}
-
-		// Restore presence bits for strings and slices
-		if pkt.Properties.ResponseTopic != "" {
-			pkt.Properties.Presence |= packets.PresResponseTopic
-		}
-		if len(pkt.Properties.CorrelationData) > 0 {
-			pkt.Properties.Presence |= packets.PresCorrelationData
-		}
-		if pkt.Properties.ContentType != "" {
-			pkt.Properties.Presence |= packets.PresContentType
-		}
-
-		if ups := toPacketUserProperties(p.Properties.UserPropertyList, p.Properties.UserProperties); len(ups) > 0 {
-			pkt.Properties.UserProperties = ups
-		}
+		Topic:      p.Topic,
+		Payload:    p.Payload,
+		QoS:        uint8(p.QoS),
+		Retain:     p.Retain,
+		PacketID:   0, // Will be set by caller
+		Version:    uint8(c.opts.ProtocolVersion),
+		Properties: toPublishProperties(p.Properties),
 	}
 
 	return &pendingOp{

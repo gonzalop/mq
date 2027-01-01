@@ -285,7 +285,7 @@ if client.IsConnected() {
 }
 
 // Inspect packet and reconnect counters
-stats := client.GetStats()
+stats := client.Stats()
 log.Printf("Packets: %d sent, %d received | Reconnects: %d",
     stats.PacketsSent, stats.PacketsReceived, stats.ReconnectCount)
 ```

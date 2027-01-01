@@ -217,7 +217,7 @@ func TestReconnectBackoff_StableConnectionResetsBackoff(t *testing.T) {
 	if extra >= 100*time.Millisecond {
 		t.Errorf("reconnect after stable connection took %v beyond its uptime, want ~%v (backoff not reset)", extra, baseBackoff)
 	}
-	t.Logf("reconnect count: %d, gap after stable conn: %v", client.GetStats().ReconnectCount, extra)
+	t.Logf("reconnect count: %d, gap after stable conn: %v", client.Stats().ReconnectCount, extra)
 }
 
 // TestReconnectBackoff_DisabledEscalation verifies that passing a negative duration

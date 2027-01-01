@@ -131,7 +131,7 @@ func (c *Client) handleAuth(p *packets.AuthPacket) []packets.Packet {
 	}
 
 	count := c.authExchangeCount.Add(1)
-	if c.opts.MaxAuthExchanges > 0 && count > uint32(c.opts.MaxAuthExchanges) {
+	if c.opts.MaxAuthExchanges > 0 && uint64(count) > uint64(c.opts.MaxAuthExchanges) {
 		c.reauthInProgress.Store(false)
 		c.opts.Logger.Error("maximum authentication exchanges exceeded", "limit", c.opts.MaxAuthExchanges)
 		c.dropConnection(ReasonCodeBadAuthenticationMethod)

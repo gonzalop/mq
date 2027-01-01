@@ -68,7 +68,7 @@ type clientOptions struct {
 
 	// MaxAuthExchanges limits the number of AUTH packet exchanges per connection.
 	// Default is 10.
-	MaxAuthExchanges uint16
+	MaxAuthExchanges int
 
 	// Will message (optional)
 	will *willMessage
@@ -76,7 +76,7 @@ type clientOptions struct {
 	// Lifecycle hooks (optional)
 	OnConnect        func(*Client)
 	OnConnectionLost func(*Client, error)
-	OnServerRedirect func(serverURI string) // MQTT v5.0: Called when server provides redirection reference
+	OnServerRedirect func(*Client, string) // MQTT v5.0: Called when server provides redirection reference
 
 	// Initial subscriptions (optional)
 	InitialSubscriptions map[string]subscriptionEntry
@@ -620,11 +620,11 @@ func WithOnConnectionLost(onConnectionLost func(*Client, error)) Option {
 // Example:
 //
 //	client, err := mq.Dial("tcp://server1.example.com:1883",
-//	    mq.WithOnServerRedirect(func(newServer string) {
+//	    mq.WithOnServerRedirect(func(c *mq.Client, newServer string) {
 //	        log.Printf("Server suggests redirect to: %s", newServer)
 //	        // Application decides whether to reconnect
 //	    }))
-func WithOnServerRedirect(onServerRedirect func(serverURI string)) Option {
+func WithOnServerRedirect(onServerRedirect func(*Client, string)) Option {
 	return func(o *clientOptions) {
 		o.OnServerRedirect = onServerRedirect
 	}

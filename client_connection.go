@@ -420,7 +420,7 @@ func (c *Client) performHandshake(ctx context.Context, conn net.Conn, r io.Reade
 			}
 
 			count := c.authExchangeCount.Add(1)
-			if c.opts.MaxAuthExchanges > 0 && count > uint32(c.opts.MaxAuthExchanges) {
+			if c.opts.MaxAuthExchanges > 0 && uint64(count) > uint64(c.opts.MaxAuthExchanges) {
 				conn.Close()
 				return nil, fmt.Errorf("maximum authentication exchanges (%d) exceeded", c.opts.MaxAuthExchanges)
 			}

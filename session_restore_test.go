@@ -384,7 +384,7 @@ func TestDialContext_V311FallbackNormalizesPersistedPublish(t *testing.T) {
 				Topic:   "sensors/temp",
 				QoS:     1,
 				Payload: []byte("hello"),
-				Properties: &PublishProperties{
+				Properties: &Properties{
 					ContentType: "text/plain",
 				},
 			},

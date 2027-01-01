@@ -53,14 +53,14 @@ type fileStoreConfig struct {
 // FileStoreOption configures a FileStore.
 type FileStoreOption func(*fileStoreConfig)
 
-// WithPermissions sets the file permissions for stored files.
+// WithFileStorePermissions sets the file permissions for stored files.
 // Default is 0600 (owner read/write, group/others none).
 //
 // Example:
 //
 //	store, _ := mq.NewFileStore("/var/lib/mqtt", "sensor-1",
-//	    mq.WithPermissions(0600)) // Owner read/write only
-func WithPermissions(perm os.FileMode) FileStoreOption {
+//	    mq.WithFileStorePermissions(0600)) // Owner read/write only
+func WithFileStorePermissions(perm os.FileMode) FileStoreOption {
 	return func(c *fileStoreConfig) {
 		c.permissions = perm
 	}

@@ -258,7 +258,7 @@ func (c *Client) AssignedClientID() string {
 	return ""
 }
 
-// ServerKeepAlive returns the keepalive interval (in seconds) that the server
+// ServerKeepAlive returns the keepalive interval that the server
 // wants the client to use.
 //
 // In MQTT v5.0, the server can override the client's requested keepalive interval
@@ -281,11 +281,11 @@ func (c *Client) AssignedClientID() string {
 //	    mq.WithProtocolVersion(mq.ProtocolV50))
 //
 //	if serverKA := client.ServerKeepAlive(); serverKA > 0 {
-//	    fmt.Printf("Server overrode keepalive to %d seconds\n", serverKA)
+//	    fmt.Printf("Server overrode keepalive to %v\n", serverKA)
 //	}
-func (c *Client) ServerKeepAlive() uint16 {
+func (c *Client) ServerKeepAlive() time.Duration {
 	if state := c.connState.Load(); state != nil {
-		return state.serverKeepAlive
+		return time.Duration(state.serverKeepAlive) * time.Second
 	}
 	return 0
 }
@@ -313,7 +313,7 @@ func (c *Client) ServerKeepAlive() uint16 {
 // Example usage with callback (recommended):
 //
 //	client, _ := mq.Dial("tcp://server-a.example.com:1883",
-//	    mq.WithOnServerRedirect(func(newServer string) {
+//	    mq.WithOnServerRedirect(func(c *mq.Client, newServer string) {
 //	        log.Printf("Server suggests: %s", newServer)
 //	        // Decide whether to reconnect
 //	    }))
@@ -439,8 +439,8 @@ type ClientStats struct {
 	Connected       bool
 }
 
-// GetStats returns the current client statistics.
-func (c *Client) GetStats() ClientStats {
+// Stats returns the current client statistics.
+func (c *Client) Stats() ClientStats {
 	return ClientStats{
 		PacketsSent:     c.packetsSent.Load(),
 		PacketsReceived: c.packetsReceived.Load(),

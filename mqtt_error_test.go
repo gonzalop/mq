@@ -216,7 +216,7 @@ func TestRejectedConnackProperties(t *testing.T) {
 		redirected := make(chan string, 1)
 		opts := defaultOptions("tcp://localhost:1883")
 		opts.ProtocolVersion = ProtocolV50
-		opts.OnServerRedirect = func(serverURI string) {
+		opts.OnServerRedirect = func(_ *Client, serverURI string) {
 			redirected <- serverURI
 		}
 
@@ -285,7 +285,7 @@ func TestRejectedConnackProperties(t *testing.T) {
 		opts := defaultOptions("tcp://localhost:1883")
 		opts.ProtocolVersion = ProtocolV50
 		called := make(chan string, 1)
-		opts.OnServerRedirect = func(serverURI string) {
+		opts.OnServerRedirect = func(_ *Client, serverURI string) {
 			called <- serverURI
 		}
 
@@ -351,7 +351,7 @@ func TestRejectedConnackProperties(t *testing.T) {
 		client, err := DialContext(ctx, "tcp://old-broker.example.com:1883",
 			WithProtocolVersion(ProtocolV50),
 			WithDialer(pipeDialer{conn: clientConn}),
-			WithOnServerRedirect(func(serverURI string) {
+			WithOnServerRedirect(func(_ *Client, serverURI string) {
 				redirected <- serverURI
 			}),
 		)

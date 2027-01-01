@@ -133,7 +133,7 @@ func TestServerKeepAlive(t *testing.T) {
 	tests := []struct {
 		name      string
 		keepalive uint16
-		want      uint16
+		want      time.Duration
 	}{
 		{
 			name:      "no server keepalive",
@@ -143,12 +143,12 @@ func TestServerKeepAlive(t *testing.T) {
 		{
 			name:      "server keepalive 30 seconds",
 			keepalive: 30,
-			want:      30,
+			want:      30 * time.Second,
 		},
 		{
 			name:      "server keepalive 120 seconds",
 			keepalive: 120,
-			want:      120,
+			want:      120 * time.Second,
 		},
 	}
 
@@ -159,7 +159,7 @@ func TestServerKeepAlive(t *testing.T) {
 
 			got := client.ServerKeepAlive()
 			if got != tt.want {
-				t.Errorf("ServerKeepAlive() = %d, want %d", got, tt.want)
+				t.Errorf("ServerKeepAlive() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -204,8 +204,8 @@ func TestServerKeepAliveUpdatesClientOptions(t *testing.T) {
 	}
 
 	// Verify ServerKeepAlive() returns the override
-	if client.ServerKeepAlive() != 30 {
-		t.Errorf("ServerKeepAlive() = %d, want 30", client.ServerKeepAlive())
+	if client.ServerKeepAlive() != 30*time.Second {
+		t.Errorf("ServerKeepAlive() = %v, want 30s", client.ServerKeepAlive())
 	}
 }
 
@@ -215,7 +215,7 @@ func TestServerKeepAliveDefault(t *testing.T) {
 
 	got := client.ServerKeepAlive()
 	if got != 0 {
-		t.Errorf("ServerKeepAlive() = %d, want 0", got)
+		t.Errorf("ServerKeepAlive() = %v, want 0", got)
 	}
 }
 

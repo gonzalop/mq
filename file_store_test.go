@@ -37,7 +37,7 @@ func TestFileStore_NewFileStore(t *testing.T) {
 	})
 
 	t.Run("accepts custom permissions", func(t *testing.T) {
-		store, err := NewFileStore(tmpDir, "perm-test", WithPermissions(0600))
+		store, err := NewFileStore(tmpDir, "perm-test", WithFileStorePermissions(0600))
 		if err != nil {
 			t.Fatalf("NewFileStore failed: %v", err)
 		}

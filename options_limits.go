@@ -48,7 +48,7 @@ func WithMaxHandlerConcurrency(concurrency int) Option {
 // WithMaxAuthExchanges limits the number of AUTH packet exchanges per connection.
 // This prevents infinite authentication loops with a malicious or misconfigured server.
 // Default is 10.
-func WithMaxAuthExchanges(limit uint16) Option {
+func WithMaxAuthExchanges(limit int) Option {
 	return func(o *clientOptions) {
 		o.MaxAuthExchanges = limit
 	}

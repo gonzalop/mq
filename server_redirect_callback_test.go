@@ -42,7 +42,7 @@ func TestOnServerRedirectCallback(t *testing.T) {
 
 			opts := defaultOptions("tcp://localhost:1883")
 			if tt.callbackSet {
-				opts.OnServerRedirect = func(serverURI string) {
+				opts.OnServerRedirect = func(_ *Client, serverURI string) {
 					callbackInvoked = true
 					receivedURI = serverURI
 				}
@@ -67,7 +67,7 @@ func TestOnServerRedirectCallback(t *testing.T) {
 
 					// Invoke callback if configured
 					if client.opts.OnServerRedirect != nil {
-						client.opts.OnServerRedirect(client.ServerReference())
+						client.opts.OnServerRedirect(client, client.ServerReference())
 					}
 				}
 			}
@@ -97,7 +97,7 @@ func TestOnServerRedirectCallbackMultiple(t *testing.T) {
 	var lastURI string
 
 	opts := defaultOptions("tcp://localhost:1883")
-	opts.OnServerRedirect = func(serverURI string) {
+	opts.OnServerRedirect = func(_ *Client, serverURI string) {
 		callCount++
 		lastURI = serverURI
 	}
@@ -109,7 +109,7 @@ func TestOnServerRedirectCallbackMultiple(t *testing.T) {
 		serverReference: "mqtt://server1.example.com:1883",
 	})
 	if client.opts.OnServerRedirect != nil {
-		client.opts.OnServerRedirect(client.ServerReference())
+		client.opts.OnServerRedirect(client, client.ServerReference())
 	}
 
 	if callCount != 1 {
@@ -124,7 +124,7 @@ func TestOnServerRedirectCallbackMultiple(t *testing.T) {
 		serverReference: "mqtt://server2.example.com:1883",
 	})
 	if client.opts.OnServerRedirect != nil {
-		client.opts.OnServerRedirect(client.ServerReference())
+		client.opts.OnServerRedirect(client, client.ServerReference())
 	}
 
 	if callCount != 2 {

@@ -9,7 +9,7 @@ import (
 	"github.com/gonzalop/mq/internal/packets"
 )
 
-func TestGetStats(t *testing.T) {
+func TestStats(t *testing.T) {
 	// Start a real TCP listener
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -64,7 +64,7 @@ func TestGetStats(t *testing.T) {
 	defer func() { _ = client.Disconnect(context.Background()) }()
 
 	// Initial stats check
-	stats := client.GetStats()
+	stats := client.Stats()
 	if !stats.Connected {
 		t.Error("Stats.Connected should be true")
 	}
@@ -79,10 +79,10 @@ func TestGetStats(t *testing.T) {
 	client.Publish(context.Background(), "test/stats", []byte("payload"), WithQoS(AtLeastOnce))
 
 	// The mock server never sends PUBACK, so poll until the write shows up.
-	newStats := client.GetStats()
+	newStats := client.Stats()
 	for deadline := time.Now().Add(2 * time.Second); newStats.PacketsSent <= stats.PacketsSent && time.Now().Before(deadline); {
 		time.Sleep(5 * time.Millisecond)
-		newStats = client.GetStats()
+		newStats = client.Stats()
 	}
 	if newStats.PacketsSent <= stats.PacketsSent {
 		t.Errorf("PacketsSent did not increase: %d -> %d", stats.PacketsSent, newStats.PacketsSent)

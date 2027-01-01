@@ -86,7 +86,7 @@ client, err := mq.DialContext(ctx, server, options...)
 - `WithIncomingQueueSize(size int)` - Set internal incoming buffer size (default: 100).
 - `WithOutgoingQueueSize(size int)` - Set internal outgoing buffer size (default: 1000).
 - `WithLogger(logger *slog.Logger)` - Set custom `log/slog` Logger.
-- `WithMaxAuthExchanges(limit uint16)` - Limit AUTH packet exchanges during enhanced authentication (default: 10).
+- `WithMaxAuthExchanges(limit int)` - Limit AUTH packet exchanges during enhanced authentication (default: 10).
 - `WithMaxHandlerConcurrency(concurrency int)` - Limit the number of simultaneous message handler goroutines (default: 100).
 - `WithMaxIncomingPacket(max int)` - Set maximum incoming packet size (default: 1MB) and advertise `MaximumPacketSize` in v5.0 CONNECT properties.
 - `WithMaxPayloadSize(bytes int)` - Set maximum outgoing payload size (default: 1MB).
@@ -94,7 +94,7 @@ client, err := mq.DialContext(ctx, server, options...)
 - `WithMinStableConnectionDuration(duration time.Duration)` - Set minimum uptime before a connection is deemed stable (default: 5s). Drops earlier escalate backoff; pass negative duration to disable.
 - `WithOnConnect(func)` - Set callback for successful connection.
 - `WithOnConnectionLost(func)` - Set callback for connection loss.
-- `WithOnServerRedirect(func(serverURI string))` - Set callback when the server redirects via `ServerReference` (v5.0).
+- `WithOnServerRedirect(func(c *mq.Client, serverURI string))` - Set callback when the server redirects via `ServerReference` (v5.0).
 - `WithProtocolVersion(version ProtocolVersion)` - Set MQTT protocol version (default: v5.0).
   - `mq.ProtocolV311` (4) - MQTT v3.1.1
   - `mq.ProtocolV50` (5) - MQTT v5.0
@@ -329,7 +329,7 @@ if client.IsConnected() {
 }
 
 // Throughput and event statistics
-stats := client.GetStats()
+stats := client.Stats()
 
 fmt.Printf("Connected: %v\n", stats.Connected)
 fmt.Printf("Packets: %d sent / %d received\n", stats.PacketsSent, stats.PacketsReceived)

@@ -197,7 +197,7 @@ func (c *Client) notifyServerRedirect(ref string) {
 	c.opts.Logger.Debug("server provided redirect reference", "server_reference", ref)
 	if c.opts.OnServerRedirect != nil {
 		go func() {
-			c.opts.OnServerRedirect(ref)
+			c.opts.OnServerRedirect(c, ref)
 		}()
 	}
 }
