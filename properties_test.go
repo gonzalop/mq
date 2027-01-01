@@ -432,8 +432,8 @@ func TestReasonStringReceiveOnly(t *testing.T) {
 func TestSubscriptionIdentifierProperty(t *testing.T) {
 	tests := []struct {
 		name   string
-		subIDs []int
-		wantID []int
+		subIDs []uint32
+		wantID []uint32
 	}{
 		{
 			name:   "nil subscription identifier",
@@ -442,13 +442,13 @@ func TestSubscriptionIdentifierProperty(t *testing.T) {
 		},
 		{
 			name:   "single subscription identifier",
-			subIDs: []int{42},
-			wantID: []int{42},
+			subIDs: []uint32{42},
+			wantID: []uint32{42},
 		},
 		{
 			name:   "multiple subscription identifiers",
-			subIDs: []int{1, 2, 3},
-			wantID: []int{1, 2, 3},
+			subIDs: []uint32{1, 2, 3},
+			wantID: []uint32{1, 2, 3},
 		},
 	}
 
@@ -492,7 +492,7 @@ func TestSubscriptionIdentifierReceiveOnly(t *testing.T) {
 	// When converting from public to internal for sending,
 	// SubscriptionIdentifier should not be set
 	props := &Properties{
-		SubscriptionIdentifier: []int{1, 2, 3},
+		SubscriptionIdentifier: []uint32{1, 2, 3},
 		ContentType:            "application/json",
 	}
 

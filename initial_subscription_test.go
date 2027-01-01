@@ -191,7 +191,7 @@ func TestInitialSubscriptionsValidation(t *testing.T) {
 		{"empty topic", "", nil},
 		{"invalid wildcard", "a/+b/c", nil},
 		{"shared with NoLocal", "$share/g/topic", []SubscribeOption{WithNoLocal(true)}},
-		{"invalid sub ID", "a/b", []SubscribeOption{WithSubscriptionIdentifier(-1)}},
+		{"invalid sub ID", "a/b", []SubscribeOption{WithSubscriptionIdentifier(268435456)}},
 	}
 
 	for _, tt := range tests {

@@ -62,7 +62,7 @@ type Properties struct {
 	// subscription identifiers and the subscription was created with an ID.
 	// This is a receive-only property. If set when publishing, it will be silently
 	// ignored and not sent to the server.
-	SubscriptionIdentifier []int
+	SubscriptionIdentifier []uint32
 
 	// ReasonString contains a human-readable explanation from the server.
 	// Typically used for diagnostic purposes when operations fail or behave

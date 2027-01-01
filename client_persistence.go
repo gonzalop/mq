@@ -208,7 +208,7 @@ func (c *Client) convertToPersistedSubscription(entry subscriptionEntry) *Persis
 	}
 
 	if entry.options.SubscriptionID > 0 {
-		id := uint32(entry.options.SubscriptionID)
+		id := entry.options.SubscriptionID
 		opts.SubscriptionID = &id
 	}
 
@@ -231,7 +231,7 @@ func (c *Client) convertFromPersistedSubscription(sub *PersistedSubscription) su
 		opts.UserPropertyList = slices.Clone(sub.Options.UserPropertyList)
 
 		if sub.Options.SubscriptionID != nil {
-			opts.SubscriptionID = int(*sub.Options.SubscriptionID)
+			opts.SubscriptionID = *sub.Options.SubscriptionID
 		}
 	}
 

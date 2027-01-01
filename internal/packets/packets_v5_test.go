@@ -149,7 +149,7 @@ func TestPubackPacketV5(t *testing.T) {
 }
 
 func TestSubscribePacketV5(t *testing.T) {
-	props := &Properties{SubscriptionIdentifier: []int{1}}
+	props := &Properties{SubscriptionIdentifier: []uint32{1}}
 	pkt := &SubscribePacket{
 		PacketID:   30,
 		Topics:     []string{"topic"},

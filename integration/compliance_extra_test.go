@@ -156,9 +156,9 @@ func TestCompliance_SubscriptionIdentifier(t *testing.T) {
 	}
 	defer client.Disconnect(context.Background())
 
-	receivedIDs := make(chan []int, 1)
+	receivedIDs := make(chan []uint32, 1)
 	topic := "sensors/temp/subid/" + t.Name()
-	subID := 123
+	subID := uint32(123)
 
 	token := client.Subscribe(context.Background(), topic, 1, func(_ *mq.Client, msg mq.Message) {
 		if msg.Properties != nil {

@@ -466,12 +466,13 @@ func TestSharedSubscriptionNoLocalValidation(t *testing.T) {
 func TestWithSubscriptionIdentifier(t *testing.T) {
 	tests := []struct {
 		name           string
-		subscriptionID int
+		subscriptionID uint32
 		wantError      bool
 		errorContains  string
 	}{
+		{"none (0)", 0, false, ""},
 		{"valid ID", 100, false, ""},
-		{"negative ID", -1, true, "must be in range 0-268435455"},
+		{"max valid ID", 268435455, false, ""},
 		{"too large ID", 268435456, true, "must be in range 0-268435455"},
 	}
 

@@ -49,7 +49,7 @@ func TestProperties(t *testing.T) {
 				ContentType:                     "text/plain",
 				ResponseTopic:                   "resp/topic",
 				CorrelationData:                 []byte("12345"),
-				SubscriptionIdentifier:          []int{1, 2},
+				SubscriptionIdentifier:          []uint32{1, 2},
 				SessionExpiryInterval:           7200,
 				AssignedClientIdentifier:        "client-assigned",
 				ServerKeepAlive:                 120,
@@ -259,7 +259,7 @@ func TestPacketEncodedSize(t *testing.T) {
 		UserProperties: []UserProperty{
 			{Key: "long-key", Value: strings.Repeat("x", 200)},
 		},
-		SubscriptionIdentifier: []int{16384},
+		SubscriptionIdentifier: []uint32{16384},
 		Presence:               PresContentType,
 	}
 	if got, want := largeProps.encodedSize(), len(encodeProperties(largeProps)); got != want {

@@ -86,7 +86,7 @@ type Properties struct {
 	ContentType                     string
 	ResponseTopic                   string
 	CorrelationData                 []byte
-	SubscriptionIdentifier          []int
+	SubscriptionIdentifier          []uint32
 	SessionExpiryInterval           uint32
 	AssignedClientIdentifier        string
 	ServerKeepAlive                 uint16
@@ -344,7 +344,7 @@ func decodeProperties(buf []byte) (*Properties, int, error) {
 				return nil, 0, &ProtocolError{Message: "SubscriptionIdentifier cannot be 0"}
 			}
 			readN = n
-			p.SubscriptionIdentifier = append(p.SubscriptionIdentifier, val)
+			p.SubscriptionIdentifier = append(p.SubscriptionIdentifier, uint32(val))
 		case typeUser:
 			k, nK, err := decodeString(data)
 			if err != nil {
@@ -492,7 +492,7 @@ func (p *Properties) appendStringOrBinary(dst []byte) []byte {
 func (p *Properties) appendSpecial(dst []byte) []byte {
 	for _, id := range p.SubscriptionIdentifier {
 		dst = append(dst, PropSubscriptionIdentifier)
-		dst = appendVarInt(dst, id)
+		dst = appendVarInt(dst, int(id))
 	}
 	for _, up := range p.UserProperties {
 		dst = append(dst, PropUserProperty)
@@ -588,7 +588,7 @@ func (p *Properties) encodedSize() int {
 	}
 
 	for _, id := range p.SubscriptionIdentifier {
-		n += 1 + varIntSize(id)
+		n += 1 + varIntSize(int(id))
 	}
 	for _, up := range p.UserProperties {
 		n += 1 + 2 + len(up.Key) + 2 + len(up.Value)

@@ -209,7 +209,7 @@ func(c *mq.Client, msg mq.Message) {
 - `WithNoLocal(bool)` - Prevent receiving own messages (v5.0).
 - `WithRetainAsPublished(bool)` - Keep Retain flag when forwarding (v5.0).
 - `WithRetainHandling(handling RetainHandling)` - Control when to receive retained messages (`mq.RetainHandlingSend`, `mq.RetainHandlingSendIfNew`, `mq.RetainHandlingDoNotSend`) (v5.0).
-- `WithSubscriptionIdentifier(id int)` - Set numeric identifier for this subscription (v5.0).
+- `WithSubscriptionIdentifier(id uint32)` - Set numeric identifier for this subscription (v5.0).
 - `WithSubscribeUserProperty(key, value string)` - Add user property (v5.0).
 
 ### Wildcard Support

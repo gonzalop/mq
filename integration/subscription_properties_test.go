@@ -29,7 +29,7 @@ func TestSubscriptionProperties_Integration(t *testing.T) {
 	received := make(chan mq.Message, 1)
 
 	// Subscribe with Subscription Identifier and User Properties
-	subID := 42
+	subID := uint32(42)
 
 	token := client.Subscribe(context.Background(), topic, mq.AtLeastOnce, func(_ *mq.Client, msg mq.Message) {
 		received <- msg
@@ -95,7 +95,7 @@ func TestSubscriptionProperties_Persistence(t *testing.T) {
 
 	clientID := "client-subprops-" + strings.ReplaceAll(t.Name(), "/", "_")
 	topic := "test/subprops/persistence/" + t.Name()
-	subID := 1234
+	subID := uint32(1234)
 
 	// 1. Initial Connection & Subscription with Properties
 	store1, err := mq.NewFileStore(tmpDir, clientID)

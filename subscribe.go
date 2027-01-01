@@ -28,7 +28,7 @@ type subscribeOptions struct {
 	RetainAsPublished bool
 	RetainHandling    RetainHandling
 	Persistence       bool              // Persistence enabled by default (must be manually set to true by default logic)
-	SubscriptionID    int               // MQTT v5.0: Subscription identifier (1-268435455, 0 = none).
+	SubscriptionID    uint32            // MQTT v5.0: Subscription identifier (1-268435455, 0 = none).
 	UserProperties    map[string]string // MQTT v5.0: User properties (last value per key if duplicate)
 	UserPropertyList  []UserProperty    // MQTT v5.0: User properties in order, preserving duplicate keys; preferred when set.
 }
@@ -117,7 +117,7 @@ func WithRetainHandling(handling RetainHandling) SubscribeOption {
 //
 //	client.Subscribe(ctx, "sensors/+/temp", mq.AtLeastOnce, tempHandler,
 //	    mq.WithSubscriptionIdentifier(100))
-func WithSubscriptionIdentifier(id int) SubscribeOption {
+func WithSubscriptionIdentifier(id uint32) SubscribeOption {
 	return func(o *subscribeOptions) {
 		o.SubscriptionID = id
 	}
@@ -222,7 +222,7 @@ func (c *Client) Subscribe(ctx context.Context, topic string, qos QoS, handler M
 		hasProps := false
 
 		if subOpts.SubscriptionID > 0 {
-			props.SubscriptionIdentifier = []int{subOpts.SubscriptionID}
+			props.SubscriptionIdentifier = []uint32{subOpts.SubscriptionID}
 			hasProps = true
 		}
 		if ups := toPacketUserProperties(subOpts.UserPropertyList, subOpts.UserProperties); len(ups) > 0 {
@@ -390,7 +390,7 @@ func (c *Client) resubscribeAll(connDone <-chan struct{}) {
 			noLocal           []bool
 			retainAsPublished []bool
 			retainHandling    []uint8
-			id                int
+			id                uint32
 			userProps         map[string]string
 			userList          []UserProperty
 		})
@@ -455,7 +455,7 @@ func (c *Client) resubscribeAll(connDone <-chan struct{}) {
 				hasProps := false
 
 				if g.id > 0 {
-					props.SubscriptionIdentifier = []int{g.id}
+					props.SubscriptionIdentifier = []uint32{g.id}
 					hasProps = true
 				}
 				if ups := toPacketUserProperties(g.userList, g.userProps); len(ups) > 0 {
@@ -505,7 +505,7 @@ func (c *Client) resubscribeAll(connDone <-chan struct{}) {
 }
 
 // subGroupKey generates a unique key for grouping subscriptions by ID and User Properties.
-func subGroupKey(id int, list []UserProperty, props map[string]string) string {
+func subGroupKey(id uint32, list []UserProperty, props map[string]string) string {
 	if len(list) == 0 && len(props) == 0 {
 		return fmt.Sprintf("%d", id)
 	}
@@ -550,7 +550,7 @@ func validateSubscribeOptions(topic string, subOpts *subscribeOptions, opts *cli
 	}
 
 	// Validate subscription ID (MQTT v5.0)
-	if subOpts.SubscriptionID != 0 && (subOpts.SubscriptionID < 1 || subOpts.SubscriptionID > 268435455) {
+	if subOpts.SubscriptionID > 268435455 {
 		return fmt.Errorf("subscription identifier must be in range 0-268435455, got %d", subOpts.SubscriptionID)
 	}
 
