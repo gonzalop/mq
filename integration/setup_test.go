@@ -23,6 +23,10 @@ var (
 	// Track all containers to ensure cleanup
 	cleanupMu         sync.Mutex
 	containerCleanups []func()
+
+	// Track dynamically allocated ports so parallel tests never pick the same one
+	portMu    sync.Mutex
+	usedPorts = make(map[int]bool)
 )
 
 func TestMain(m *testing.M) {
@@ -60,18 +64,32 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// getFreePort returns a free TCP port by opening a listener on :0 and closing it.
+// getFreePort returns a free TCP port on all interfaces that has not already
+// been handed out to another parallel test in this run.
 func getFreePort() (int, error) {
-	addr, err := net.ResolveTCPAddr("tcp", "localhost:0")
-	if err != nil {
-		return 0, err
+	portMu.Lock()
+	defer portMu.Unlock()
+
+	var held []net.Listener
+	defer func() {
+		for _, l := range held {
+			l.Close()
+		}
+	}()
+
+	for range 32 {
+		l, err := net.Listen("tcp", ":0")
+		if err != nil {
+			return 0, err
+		}
+		held = append(held, l)
+		port := l.Addr().(*net.TCPAddr).Port
+		if !usedPorts[port] {
+			usedPorts[port] = true
+			return port, nil
+		}
 	}
-	l, err := net.ListenTCP("tcp", addr)
-	if err != nil {
-		return 0, err
-	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port, nil
+	return 0, fmt.Errorf("failed to allocate a unique free port")
 }
 
 // startContainer starts a server container (Mosquitto or NanoMQ).
@@ -84,6 +102,28 @@ func startContainer(configContent string, fixedPort ...string) (string, func(), 
 // startContainerWithFiles is startContainer plus extra files (name -> content)
 // copied to /mosquitto/config/ in a Mosquitto container, e.g. a plugin config.
 func startContainerWithFiles(configContent string, extraFiles map[string]string, fixedPort ...string) (string, func(), error) {
+	if len(fixedPort) > 0 && fixedPort[0] != "" {
+		return startContainerOnce(configContent, extraFiles, fixedPort[0])
+	}
+
+	// Retry with a fresh port if another process or outbound socket grabs the
+	// ephemeral port between getFreePort() and the container binding it.
+	var lastErr error
+	for range 3 {
+		portInt, err := getFreePort()
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to find free port: %w", err)
+		}
+		server, cleanup, err := startContainerOnce(configContent, extraFiles, fmt.Sprintf("%d", portInt))
+		if err == nil {
+			return server, cleanup, nil
+		}
+		lastErr = err
+	}
+	return "", nil, lastErr
+}
+
+func startContainerOnce(configContent string, extraFiles map[string]string, port string) (string, func(), error) {
 	ctx := context.Background()
 
 	// Determine server image from env var or default to Mosquitto
@@ -93,20 +133,6 @@ func startContainerWithFiles(configContent string, extraFiles map[string]string,
 	}
 	isNano := strings.Contains(serverImage, "nanomq")
 	isMochi := strings.Contains(serverImage, "mochi")
-
-	var port string
-	if len(fixedPort) > 0 && fixedPort[0] != "" {
-		// Use the requested port (must be available)
-		port = fixedPort[0]
-	} else {
-		// Manually find a free port to use with host networking.
-		// This bypasses Podman bridge/nftables issues while still providing dynamic ports.
-		portInt, err := getFreePort()
-		if err != nil {
-			return "", nil, fmt.Errorf("failed to find free port: %w", err)
-		}
-		port = fmt.Sprintf("%d", portInt)
-	}
 
 	req := testcontainers.ContainerRequest{
 		Image: serverImage,
