@@ -26,7 +26,7 @@ func TestError(t *testing.T) {
 	})
 
 	t.Run("Error formatting", func(t *testing.T) {
-		err := &Error{ReasonCode: ReasonCodeUnspecifiedError, Message: "failed"}
+		err := &Error{ReasonCode: ReasonCodeUnspecifiedError, ReasonString: "failed"}
 		expected := "mqtt error (0x80): failed"
 		if err.Error() != expected {
 			t.Errorf("Expected %q, got %q", expected, err.Error())
@@ -156,9 +156,9 @@ func TestError_v5_v3_Compatibility(t *testing.T) {
 	t.Run("Error with ReasonString", func(t *testing.T) {
 		// This simulates the logic in client_connection.go for CONNACK
 		err := &Error{
-			ReasonCode: ReasonCodeUnspecifiedError,
-			Message:    "server busy",
-			Parent:     ErrConnectionRefused,
+			ReasonCode:   ReasonCodeUnspecifiedError,
+			ReasonString: "server busy",
+			Parent:       ErrConnectionRefused,
 		}
 
 		if err.Error() != "mqtt error (0x80): server busy" {
@@ -249,8 +249,8 @@ func TestRejectedConnackProperties(t *testing.T) {
 		if !errors.Is(err, ErrConnectionRefused) {
 			t.Errorf("errors.Is(err, ErrConnectionRefused) = false, err = %v", err)
 		}
-		if mErr.Message != "use regional broker" {
-			t.Errorf("Message = %q, want %q", mErr.Message, "use regional broker")
+		if mErr.ReasonString != "use regional broker" {
+			t.Errorf("ReasonString = %q, want %q", mErr.ReasonString, "use regional broker")
 		}
 		if mErr.ServerReference != "mqtts://eu-west.example.com:8883" {
 			t.Errorf("ServerReference = %q, want %q", mErr.ServerReference, "mqtts://eu-west.example.com:8883")
@@ -369,8 +369,8 @@ func TestRejectedConnackProperties(t *testing.T) {
 		if !errors.Is(err, ReasonCodeServerMoved) {
 			t.Errorf("errors.Is(err, ReasonCodeServerMoved) = false, err = %v", err)
 		}
-		if mErr.Message != "moved permanently" {
-			t.Errorf("Message = %q, want %q", mErr.Message, "moved permanently")
+		if mErr.ReasonString != "moved permanently" {
+			t.Errorf("ReasonString = %q, want %q", mErr.ReasonString, "moved permanently")
 		}
 		if mErr.ServerReference != "tcp://new-broker.example.com:1883" {
 			t.Errorf("ServerReference = %q, want %q", mErr.ServerReference, "tcp://new-broker.example.com:1883")
@@ -395,4 +395,135 @@ func TestRejectedConnackProperties(t *testing.T) {
 			t.Fatal("timed out waiting for OnServerRedirect callback")
 		}
 	})
+}
+
+func TestReasonCodeSpecValues(t *testing.T) {
+	tests := []struct {
+		name string
+		got  ReasonCode
+		want uint8
+	}{
+		{"ServerUnavailable", ReasonCodeServerUnavailable, 0x88},
+		{"TopicFilterInvalid", ReasonCodeTopicFilterInvalid, 0x8F},
+		{"TopicNameInvalid", ReasonCodeTopicNameInvalid, 0x90},
+		{"PacketIdentifierInUse", ReasonCodePacketIdentifierInUse, 0x91},
+		{"PacketIdentifierNotFound", ReasonCodePacketIdentifierNotFound, 0x92},
+		{"ReceiveMaximumExceeded", ReasonCodeReceiveMaximumExceeded, 0x93},
+		{"ConnectionRateExceeded", ReasonCodeConnectionRateExceeded, 0x9F},
+		{"SubscriptionIDNotSupported", ReasonCodeSubscriptionIDNotSupported, 0xA1},
+		{"WildcardSubNotSupported", ReasonCodeWildcardSubNotSupported, 0xA2},
+	}
+	for _, tt := range tests {
+		if uint8(tt.got) != tt.want {
+			t.Errorf("%s = 0x%02X, want 0x%02X", tt.name, uint8(tt.got), tt.want)
+		}
+		if _, ok := disconnectReasonCodeNames[tt.got]; !ok {
+			t.Errorf("%s (0x%02X) missing from disconnectReasonCodeNames", tt.name, uint8(tt.got))
+		}
+	}
+}
+
+func TestDisconnectErrorSessionExpiryInterval(t *testing.T) {
+	setupClient := func() *Client {
+		return &Client{
+			trie:     newTopicTrie(),
+			opts:     &clientOptions{ProtocolVersion: ProtocolV50, Logger: defaultOptions("").Logger},
+			pending:  make(map[uint16]*pendingOp),
+			outgoing: make(chan packets.Packet, 10),
+		}
+	}
+
+	t.Run("omitted is nil", func(t *testing.T) {
+		c := setupClient()
+		c.handleDisconnectPacket(&packets.DisconnectPacket{
+			Version:    5,
+			ReasonCode: uint8(ReasonCodeNormalDisconnect),
+			Properties: &packets.Properties{},
+		})
+		dErr, ok := c.lastDisconnectReason.(*DisconnectError)
+		if !ok {
+			t.Fatalf("expected *DisconnectError, got %T", c.lastDisconnectReason)
+		}
+		if dErr.SessionExpiryInterval != nil {
+			t.Fatalf("SessionExpiryInterval = %v, want nil", *dErr.SessionExpiryInterval)
+		}
+	})
+
+	t.Run("explicit zero is non-nil pointer to 0", func(t *testing.T) {
+		c := setupClient()
+		c.handleDisconnectPacket(&packets.DisconnectPacket{
+			Version:    5,
+			ReasonCode: uint8(ReasonCodeNormalDisconnect),
+			Properties: &packets.Properties{
+				SessionExpiryInterval: 0,
+				Presence:              packets.PresSessionExpiryInterval,
+			},
+		})
+		dErr, ok := c.lastDisconnectReason.(*DisconnectError)
+		if !ok {
+			t.Fatalf("expected *DisconnectError, got %T", c.lastDisconnectReason)
+		}
+		if dErr.SessionExpiryInterval == nil || *dErr.SessionExpiryInterval != 0 {
+			t.Fatalf("SessionExpiryInterval = %v, want pointer to 0", dErr.SessionExpiryInterval)
+		}
+	})
+
+	t.Run("non-zero value preserved", func(t *testing.T) {
+		c := setupClient()
+		c.handleDisconnectPacket(&packets.DisconnectPacket{
+			Version:    5,
+			ReasonCode: uint8(ReasonCodeServerMoved),
+			Properties: &packets.Properties{
+				SessionExpiryInterval: 120,
+				Presence:              packets.PresSessionExpiryInterval,
+			},
+		})
+		dErr, ok := c.lastDisconnectReason.(*DisconnectError)
+		if !ok {
+			t.Fatalf("expected *DisconnectError, got %T", c.lastDisconnectReason)
+		}
+		if dErr.SessionExpiryInterval == nil || *dErr.SessionExpiryInterval != 120 {
+			t.Fatalf("SessionExpiryInterval = %v, want pointer to 120", dErr.SessionExpiryInterval)
+		}
+	})
+}
+
+func TestConnackErrorSentinelWrapping(t *testing.T) {
+	tests := []struct {
+		name     string
+		v3Code   uint8
+		v5Code   ReasonCode
+		sentinel error
+	}{
+		{"UnacceptableProtocol", packets.ConnRefusedUnacceptableProtocol, ReasonCodeUnsupportedProtocol, ErrUnacceptableProtocolVersion},
+		{"IdentifierRejected", packets.ConnRefusedIdentifierRejected, ReasonCodeClientIdentifierInvalid, ErrIdentifierRejected},
+		{"ServerUnavailable", packets.ConnRefusedServerUnavailable, ReasonCodeServerUnavailable, ErrServerUnavailable},
+		{"BadUsernameOrPassword", packets.ConnRefusedBadUsernameOrPassword, ReasonCodeBadUsernameOrPassword, ErrBadUsernameOrPassword},
+		{"NotAuthorized", packets.ConnRefusedNotAuthorized, ReasonCodeNotAuthorized, ErrNotAuthorized},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c3 := &Client{trie: newTopicTrie(), opts: &clientOptions{ProtocolVersion: ProtocolV311}}
+			err3 := c3.validateConnack(nil, &packets.ConnackPacket{ReturnCode: tt.v3Code})
+			if !errors.Is(err3, tt.sentinel) {
+				t.Errorf("v3.1.1 errors.Is(%v, %v) = false", err3, tt.sentinel)
+			}
+			if !errors.Is(err3, ErrConnectionRefused) {
+				t.Errorf("v3.1.1 errors.Is(%v, ErrConnectionRefused) = false", err3)
+			}
+
+			c5 := &Client{trie: newTopicTrie(), opts: &clientOptions{ProtocolVersion: ProtocolV50}}
+			err5 := c5.validateConnack(nil, &packets.ConnackPacket{ReturnCode: uint8(tt.v5Code)})
+			if !errors.Is(err5, tt.sentinel) {
+				t.Errorf("v5.0 errors.Is(%v, %v) = false", err5, tt.sentinel)
+			}
+			if !errors.Is(err5, ErrConnectionRefused) {
+				t.Errorf("v5.0 errors.Is(%v, ErrConnectionRefused) = false", err5)
+			}
+			if !errors.Is(err5, tt.v5Code) {
+				t.Errorf("v5.0 errors.Is(%v, 0x%02X) = false", err5, uint8(tt.v5Code))
+			}
+		})
+	}
 }

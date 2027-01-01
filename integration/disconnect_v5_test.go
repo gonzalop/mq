@@ -205,8 +205,8 @@ func TestDisconnectExtraProperties(t *testing.T) {
 		if dErr.ReasonString != "Moving to new server" {
 			t.Errorf("expected reason string 'Moving to new server', got '%s'", dErr.ReasonString)
 		}
-		if dErr.SessionExpiryInterval != 120 {
-			t.Errorf("expected SessionExpiryInterval 120, got %d", dErr.SessionExpiryInterval)
+		if dErr.SessionExpiryInterval == nil || *dErr.SessionExpiryInterval != 120 {
+			t.Errorf("expected SessionExpiryInterval 120, got %v", dErr.SessionExpiryInterval)
 		}
 		if dErr.ServerReference != "tcp://newalderaan:1883" {
 			t.Errorf("expected ServerReference 'tcp://newalderaan:1883', got '%s'", dErr.ServerReference)

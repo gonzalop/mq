@@ -11,12 +11,13 @@ var (
 	// You can unwrap this error to find the specific reason if available.
 	ErrConnectionRefused = errors.New("connection refused")
 
-	// Specific connection refusal reasons (v3.1.1)
-	ErrUnacceptableProtocolVersion = errors.New("unacceptable protocol version")
-	ErrIdentifierRejected          = errors.New("identifier rejected")
-	ErrServerUnavailable           = errors.New("server unavailable")
-	ErrBadUsernameOrPassword       = errors.New("bad username or password")
-	ErrNotAuthorized               = errors.New("not authorized")
+	// Specific connection refusal reasons (returned on v3.1.1 and wrapped by
+	// v5.0 CONNACK *Error values; all wrap ErrConnectionRefused).
+	ErrUnacceptableProtocolVersion = fmt.Errorf("%w: unacceptable protocol version", ErrConnectionRefused)
+	ErrIdentifierRejected          = fmt.Errorf("%w: identifier rejected", ErrConnectionRefused)
+	ErrServerUnavailable           = fmt.Errorf("%w: server unavailable", ErrConnectionRefused)
+	ErrBadUsernameOrPassword       = fmt.Errorf("%w: bad username or password", ErrConnectionRefused)
+	ErrNotAuthorized               = fmt.Errorf("%w: not authorized", ErrConnectionRefused)
 
 	// ErrSubscriptionFailed is returned when the server rejects a subscription.
 	ErrSubscriptionFailed = errors.New("subscription failed")
@@ -57,7 +58,7 @@ var (
 // the MQTT v5.0 reason code and optional diagnostic/redirect properties.
 type Error struct {
 	ReasonCode       ReasonCode
-	Message          string
+	ReasonString     string
 	Parent           error
 	ServerReference  string            // Empty if not set (e.g. UseAnotherServer / ServerMoved)
 	UserProperties   map[string]string // Nil if not set; holds last value per key
@@ -65,8 +66,8 @@ type Error struct {
 }
 
 func (e *Error) Error() string {
-	if e.Message != "" {
-		return fmt.Sprintf("mqtt error (0x%02X): %s", uint8(e.ReasonCode), e.Message)
+	if e.ReasonString != "" {
+		return fmt.Sprintf("mqtt error (0x%02X): %s", uint8(e.ReasonCode), e.ReasonString)
 	}
 	if e.Parent != nil {
 		return fmt.Sprintf("mqtt error (0x%02X): %s", uint8(e.ReasonCode), e.Parent.Error())
@@ -91,7 +92,7 @@ func (e *Error) Is(target error) bool {
 type DisconnectError struct {
 	ReasonCode            ReasonCode
 	ReasonString          string
-	SessionExpiryInterval uint32            // 0 if not set
+	SessionExpiryInterval *uint32           // Nil if not set
 	ServerReference       string            // Empty if not set
 	UserProperties        map[string]string // Nil if not set; holds last value per key
 	UserPropertyList      []UserProperty    // Nil if not set; wire order with duplicate keys

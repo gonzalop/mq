@@ -192,7 +192,7 @@ func (c *Client) handlePublish(p *packets.PublishPacket) []packets.Packet {
 	if err := c.enforceReceiveMaximum(p); err != nil {
 		c.opts.Logger.Error("failed to enforce receive maximum", "error", err)
 		// Protocol error: server sent too many QoS 1/2 messages
-		c.dropConnection(ReasonCodeReceiveMaximumExceed)
+		c.dropConnection(ReasonCodeReceiveMaximumExceeded)
 		return nil
 	}
 
@@ -530,7 +530,7 @@ func newAckError(reasonCode ReasonCode, parent error, props *packets.Properties)
 	}
 	if props != nil {
 		if props.Presence&packets.PresReasonString != 0 {
-			err.Message = props.ReasonString
+			err.ReasonString = props.ReasonString
 		}
 		if len(props.UserProperties) > 0 {
 			err.UserPropertyList, err.UserProperties = fromPacketUserProperties(props.UserProperties)
@@ -891,7 +891,8 @@ func (c *Client) handleDisconnectPacket(p *packets.DisconnectPacket) {
 			err.ReasonString = p.Properties.ReasonString
 		}
 		if p.Properties.Presence&packets.PresSessionExpiryInterval != 0 {
-			err.SessionExpiryInterval = p.Properties.SessionExpiryInterval
+			v := p.Properties.SessionExpiryInterval
+			err.SessionExpiryInterval = &v
 		}
 		if p.Properties.Presence&packets.PresServerReference != 0 {
 			err.ServerReference = p.Properties.ServerReference
@@ -909,43 +910,43 @@ func (c *Client) handleDisconnectPacket(p *packets.DisconnectPacket) {
 
 // disconnectReasonCodeNames maps MQTT v5.0 reason codes to human-readable strings for DISCONNECT packets.
 var disconnectReasonCodeNames = map[ReasonCode]string{
-	ReasonCodeNormalDisconnect:        "Normal disconnect",
-	ReasonCodeDisconnectWithWill:      "Disconnect with Will Message",
-	ReasonCodeUnspecifiedError:        "Unspecified error",
-	ReasonCodeMalformedPacket:         "Malformed Packet",
-	ReasonCodeProtocolError:           "Protocol Error",
-	ReasonCodeImplementationError:     "Implementation specific error",
-	ReasonCodeUnsupportedProtocol:     "Unsupported Protocol Version",
-	ReasonCodeClientIdentifierInvalid: "Client Identifier not valid",
-	ReasonCodeBadUsernameOrPassword:   "Bad User Name or Password",
-	ReasonCodeNotAuthorized:           "Not authorized",
-	ReasonCodeServerMovedConnack:      "Server moved (CONNACK)",
-	ReasonCodeServerBusy:              "Server busy",
-	ReasonCodeBanned:                  "Banned",
-	ReasonCodeServerShuttingDown:      "Server shutting down",
-	ReasonCodeBadAuthenticationMethod: "Bad authentication method",
-	ReasonCodeKeepAliveTimeout:        "Keep Alive timeout",
-	ReasonCodeSessionTakenOver:        "Session taken over",
-	ReasonCodeTopicAliasExceeded:      "Topic Alias exceeded",
-	ReasonCodeTopicFilterInvalid:      "Topic Filter invalid",
-	ReasonCodeTopicNameInvalid:        "Topic Name invalid",
-	ReasonCodePacketIdentifierInUse:   "Packet identifier in use",
-	ReasonCodeReceiveMaximumExceed:    "Receive Maximum exceeded",
-	ReasonCodeTopicAliasInvalid:       "Topic Alias invalid",
-	ReasonCodePacketTooLarge:          "Packet too large",
-	ReasonCodeMessageRateTooHigh:      "Message rate too high",
-	ReasonCodeQuotaExceeded:           "Quota exceeded",
-	ReasonCodeAdministrativeAction:    "Administrative action",
-	ReasonCodePayloadFormatInvalid:    "Payload format invalid",
-	ReasonCodeRetainNotSupported:      "Retain not supported",
-	ReasonCodeQoSNotSupported:         "QoS not supported",
-	ReasonCodeUseAnotherServer:        "Use another server",
-	ReasonCodeServerMoved:             "Server moved",
-	ReasonCodeSharedSubNotSupported:   "Shared Subscriptions not supported",
-	ReasonCodeConnectionRateExceed:    "Connection rate exceeded",
-	ReasonCodeMaximumConnectTime:      "Maximum connect time",
-	ReasonCodeSubscriptionIDNotSupp:   "Subscription Identifiers not supported",
-	ReasonCodeWildcardSubNotSupp:      "Wildcard Subscriptions not supported",
+	ReasonCodeNormalDisconnect:           "Normal disconnect",
+	ReasonCodeDisconnectWithWill:         "Disconnect with Will Message",
+	ReasonCodeUnspecifiedError:           "Unspecified error",
+	ReasonCodeMalformedPacket:            "Malformed Packet",
+	ReasonCodeProtocolError:              "Protocol Error",
+	ReasonCodeImplementationError:        "Implementation specific error",
+	ReasonCodeUnsupportedProtocol:        "Unsupported Protocol Version",
+	ReasonCodeClientIdentifierInvalid:    "Client Identifier not valid",
+	ReasonCodeBadUsernameOrPassword:      "Bad User Name or Password",
+	ReasonCodeNotAuthorized:              "Not authorized",
+	ReasonCodeServerUnavailable:          "Server unavailable",
+	ReasonCodeServerBusy:                 "Server busy",
+	ReasonCodeBanned:                     "Banned",
+	ReasonCodeServerShuttingDown:         "Server shutting down",
+	ReasonCodeBadAuthenticationMethod:    "Bad authentication method",
+	ReasonCodeKeepAliveTimeout:           "Keep Alive timeout",
+	ReasonCodeSessionTakenOver:           "Session taken over",
+	ReasonCodeTopicFilterInvalid:         "Topic Filter invalid",
+	ReasonCodeTopicNameInvalid:           "Topic Name invalid",
+	ReasonCodePacketIdentifierInUse:      "Packet Identifier in use",
+	ReasonCodePacketIdentifierNotFound:   "Packet Identifier not found",
+	ReasonCodeReceiveMaximumExceeded:     "Receive Maximum exceeded",
+	ReasonCodeTopicAliasInvalid:          "Topic Alias invalid",
+	ReasonCodePacketTooLarge:             "Packet too large",
+	ReasonCodeMessageRateTooHigh:         "Message rate too high",
+	ReasonCodeQuotaExceeded:              "Quota exceeded",
+	ReasonCodeAdministrativeAction:       "Administrative action",
+	ReasonCodePayloadFormatInvalid:       "Payload format invalid",
+	ReasonCodeRetainNotSupported:         "Retain not supported",
+	ReasonCodeQoSNotSupported:            "QoS not supported",
+	ReasonCodeUseAnotherServer:           "Use another server",
+	ReasonCodeServerMoved:                "Server moved",
+	ReasonCodeSharedSubNotSupported:      "Shared Subscriptions not supported",
+	ReasonCodeConnectionRateExceeded:     "Connection rate exceeded",
+	ReasonCodeMaximumConnectTime:         "Maximum connect time",
+	ReasonCodeSubscriptionIDNotSupported: "Subscription Identifiers not supported",
+	ReasonCodeWildcardSubNotSupported:    "Wildcard Subscriptions not supported",
 }
 
 // deleteSubscriptionLocked queues removing a stored subscription.

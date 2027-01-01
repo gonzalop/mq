@@ -395,8 +395,8 @@ func TestToken_Properties(t *testing.T) {
 		if mqErr.ReasonCode != wantRC {
 			t.Errorf("Error.ReasonCode = 0x%02X, want 0x%02X", mqErr.ReasonCode, wantRC)
 		}
-		if mqErr.Message != "quota warning" {
-			t.Errorf("Error.Message = %q, want %q", mqErr.Message, "quota warning")
+		if mqErr.ReasonString != "quota warning" {
+			t.Errorf("Error.ReasonString = %q, want %q", mqErr.ReasonString, "quota warning")
 		}
 		if len(mqErr.UserPropertyList) != 2 || mqErr.UserProperties["trace"] != "b" {
 			t.Errorf("Error user properties = %+v / %+v", mqErr.UserProperties, mqErr.UserPropertyList)

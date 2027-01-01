@@ -190,13 +190,27 @@ func (c *Client) validateConnack(conn net.Conn, connack *packets.ConnackPacket) 
 	}
 
 	if c.opts.ProtocolVersion >= ProtocolV50 {
+		rc := ReasonCode(connack.ReturnCode)
+		parent := ErrConnectionRefused
+		switch rc {
+		case ReasonCodeUnsupportedProtocol:
+			parent = ErrUnacceptableProtocolVersion
+		case ReasonCodeClientIdentifierInvalid:
+			parent = ErrIdentifierRejected
+		case ReasonCodeBadUsernameOrPassword:
+			parent = ErrBadUsernameOrPassword
+		case ReasonCodeNotAuthorized:
+			parent = ErrNotAuthorized
+		case ReasonCodeServerUnavailable:
+			parent = ErrServerUnavailable
+		}
 		err := &Error{
-			ReasonCode: ReasonCode(connack.ReturnCode),
-			Parent:     ErrConnectionRefused,
+			ReasonCode: rc,
+			Parent:     parent,
 		}
 		if props := connack.Properties; props != nil {
 			if props.Presence&packets.PresReasonString != 0 {
-				err.Message = props.ReasonString
+				err.ReasonString = props.ReasonString
 			}
 			if props.Presence&packets.PresServerReference != 0 {
 				err.ServerReference = props.ServerReference
