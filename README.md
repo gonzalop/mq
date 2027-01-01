@@ -67,7 +67,7 @@ func main() {
     defer client.Disconnect(context.Background())
 
     // Subscribe to a topic
-    client.Subscribe(context.Background(), "sensors/+/temperature", mq.AtLeastOnce, func(c *mq.Client, msg mq.Message) {
+    client.Subscribe(context.Background(), "sensors/+/temperature", mq.AtLeastOnce, func(ctx context.Context, c *mq.Client, msg mq.Message) {
         fmt.Printf("Topic: %s, Payload: %s\n", msg.Topic, string(msg.Payload))
     })
 

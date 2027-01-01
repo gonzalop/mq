@@ -383,7 +383,7 @@ func WithRequestResponseInformation(request bool) Option {
 //	    mq.WithAlias())
 //
 //	// Receiving with alias (uses our declared limit of 100)
-//	client.Subscribe(ctx, "sensors/#", mq.AtLeastOnce, func(c *mq.Client, msg mq.Message) {
+//	client.Subscribe(ctx, "sensors/#", mq.AtLeastOnce, func(ctx context.Context, c *mq.Client, msg mq.Message) {
 //	    // Topic is automatically resolved from alias
 //	    fmt.Printf("Topic: %s\n", msg.Topic)
 //	})
@@ -506,7 +506,7 @@ func WithConnectUserProperty(key, value string) Option {
 // Example:
 //
 //	client, _ := mq.Dial(uri,
-//	    mq.WithDefaultPublishHandler(func(c *mq.Client, msg mq.Message) {
+//	    mq.WithDefaultPublishHandler(func(ctx context.Context, c *mq.Client, msg mq.Message) {
 //	        log.Printf("Unexpected message on %s: %s", msg.Topic, msg.Payload)
 //	    }),
 //	)
@@ -715,9 +715,9 @@ func WithQoS0LimitPolicy(policy QoS0LimitPolicy) Option {
 //
 //	client, _ := mq.Dial(uri,
 //	    mq.WithHandlerInterceptor(func(next mq.MessageHandler) mq.MessageHandler {
-//	        return func(c *mq.Client, m mq.Message) {
+//	        return func(ctx context.Context, c *mq.Client, m mq.Message) {
 //	            log.Printf("Received message on topic %s", m.Topic)
-//	            next(c, m)
+//	            next(ctx, c, m)
 //	        }
 //	    }),
 //	)

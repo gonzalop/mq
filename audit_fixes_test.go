@@ -10,7 +10,7 @@ import (
 	"github.com/gonzalop/mq/internal/packets"
 )
 
-// Overlapping subscriptions must each get their own Message.Context, and one
+// Overlapping subscriptions must each get their own context, and one
 // handler finishing must not cancel another's context.
 func TestDispatch_MultipleHandlersOwnContext(t *testing.T) {
 	c := newTestClient(nil)
@@ -22,18 +22,18 @@ func TestDispatch_MultipleHandlersOwnContext(t *testing.T) {
 	errs := make(chan error, 1)
 
 	firstCtx := make(chan context.Context, 1)
-	first := func(_ *Client, m Message) {
-		ctxs <- m.Context
-		firstCtx <- m.Context
+	first := func(ctx context.Context, _ *Client, _ Message) {
+		ctxs <- ctx
+		firstCtx <- ctx
 		started.Done()
 		// Return right away: this cancels only this handler's context.
 	}
-	second := func(_ *Client, m Message) {
-		ctxs <- m.Context
+	second := func(ctx context.Context, _ *Client, _ Message) {
+		ctxs <- ctx
 		started.Done()
 		<-release
-		if m.Context.Err() != nil {
-			errs <- m.Context.Err()
+		if ctx.Err() != nil {
+			errs <- ctx.Err()
 		}
 		close(errs)
 	}
@@ -63,7 +63,7 @@ func TestHandleSuback_RejectedTopicRemoved(t *testing.T) {
 	store.storedSubs["denied/#"] = &PersistedSubscription{}
 	c.opts.SessionStore = store
 
-	h := func(*Client, Message) {}
+	h := func(context.Context, *Client, Message) {}
 	c.addSubscriptionLocked("ok/#", subscriptionEntry{handler: h, options: subscribeOptions{Persistence: true}})
 	c.addSubscriptionLocked("denied/#", subscriptionEntry{handler: h, options: subscribeOptions{Persistence: true}})
 
@@ -97,7 +97,7 @@ func TestHandleSuback_FewerReturnCodesRemovesUnacknowledgedTopics(t *testing.T) 
 	store.storedSubs["trailing/#"] = &PersistedSubscription{}
 	c.opts.SessionStore = store
 
-	h := func(*Client, Message) {}
+	h := func(context.Context, *Client, Message) {}
 	c.addSubscriptionLocked("first/#", subscriptionEntry{handler: h, options: subscribeOptions{Persistence: true}})
 	c.addSubscriptionLocked("trailing/#", subscriptionEntry{handler: h, options: subscribeOptions{Persistence: true}})
 
@@ -159,7 +159,7 @@ func TestHandleUnsuback_FailureRestoresSubscriptionAndRouting(t *testing.T) {
 
 	c.sessionLock.Lock()
 	c.addSubscriptionLocked("t", subscriptionEntry{
-		handler: func(*Client, Message) {},
+		handler: func(context.Context, *Client, Message) {},
 		options: subscribeOptions{QoS: AtLeastOnce, Persistence: true},
 	})
 	c.sessionLock.Unlock()
@@ -201,7 +201,7 @@ func TestHandleUnsuback_FailureDoesNotOverwriteNewerSubscribe(t *testing.T) {
 
 	c.sessionLock.Lock()
 	c.addSubscriptionLocked("t", subscriptionEntry{
-		handler: func(*Client, Message) {},
+		handler: func(context.Context, *Client, Message) {},
 		options: subscribeOptions{QoS: AtLeastOnce},
 	})
 	c.sessionLock.Unlock()
@@ -210,7 +210,7 @@ func TestHandleUnsuback_FailureDoesNotOverwriteNewerSubscribe(t *testing.T) {
 	unsubPkt := (<-c.outgoing).(*packets.UnsubscribePacket)
 
 	// A newer Subscribe arrives while UNSUBSCRIBE is still awaiting UNSUBACK.
-	_ = c.Subscribe(context.Background(), "t", ExactlyOnce, func(*Client, Message) {})
+	_ = c.Subscribe(context.Background(), "t", ExactlyOnce, func(context.Context, *Client, Message) {})
 	<-c.outgoing
 
 	c.handleUnsuback(&packets.UnsubackPacket{
@@ -234,7 +234,7 @@ func TestHandleUnsuback_PendingUnsubscribePreventsRestore(t *testing.T) {
 
 	c.sessionLock.Lock()
 	c.addSubscriptionLocked("t", subscriptionEntry{
-		handler: func(*Client, Message) {},
+		handler: func(context.Context, *Client, Message) {},
 		options: subscribeOptions{QoS: AtLeastOnce},
 	})
 	c.sessionLock.Unlock()
@@ -242,7 +242,7 @@ func TestHandleUnsuback_PendingUnsubscribePreventsRestore(t *testing.T) {
 	_ = c.Unsubscribe(context.Background(), "t")
 	unsubPkt1 := (<-c.outgoing).(*packets.UnsubscribePacket)
 
-	_ = c.Subscribe(context.Background(), "t", ExactlyOnce, func(*Client, Message) {})
+	_ = c.Subscribe(context.Background(), "t", ExactlyOnce, func(context.Context, *Client, Message) {})
 	<-c.outgoing
 
 	// A second unsubscribe removes "t" from c.subscriptions while pending.
@@ -274,7 +274,7 @@ func TestHandleUnsuback_MissingReasonCodeRestoresSubscription(t *testing.T) {
 
 	c.sessionLock.Lock()
 	c.addSubscriptionLocked("t", subscriptionEntry{
-		handler: func(*Client, Message) {},
+		handler: func(context.Context, *Client, Message) {},
 		options: subscribeOptions{QoS: AtLeastOnce, Persistence: true},
 	})
 	c.sessionLock.Unlock()
@@ -371,7 +371,7 @@ func TestToPublishProperties_DropsReasonString(t *testing.T) {
 	}
 }
 
-// With HandlerTimeout set, a handler that outlives it sees Message.Context
+// With HandlerTimeout set, a handler that outlives it sees its context
 // cancelled with DeadlineExceeded.
 func TestDispatch_HandlerTimeoutCancelsContext(t *testing.T) {
 	opts := defaultOptions("tcp://x")
@@ -379,10 +379,10 @@ func TestDispatch_HandlerTimeoutCancelsContext(t *testing.T) {
 	c := newTestClient(opts)
 
 	errs := make(chan error, 1)
-	h := func(_ *Client, m Message) {
+	h := func(ctx context.Context, _ *Client, _ Message) {
 		select {
-		case <-m.Context.Done():
-			errs <- m.Context.Err()
+		case <-ctx.Done():
+			errs <- ctx.Err()
 		case <-time.After(5 * time.Second):
 			errs <- nil
 		}
@@ -408,7 +408,7 @@ func TestDispatch_SingleHandlerQoS1ReleasesSemBeforeAck(t *testing.T) {
 
 	p1 := &packets.PublishPacket{Topic: "t/1", QoS: 1, PacketID: 11}
 	c.dispatchAndAcknowledge(p1, Message{Topic: p1.Topic}, []MessageHandler{
-		func(*Client, Message) { close(h1Done) },
+		func(context.Context, *Client, Message) { close(h1Done) },
 	})
 
 	select {
@@ -420,7 +420,7 @@ func TestDispatch_SingleHandlerQoS1ReleasesSemBeforeAck(t *testing.T) {
 	// Second handler requires c.handlerSem while PUBACK is blocked on outgoing.
 	p2 := &packets.PublishPacket{Topic: "t/2", QoS: 0}
 	c.dispatchAndAcknowledge(p2, Message{Topic: p2.Topic}, []MessageHandler{
-		func(*Client, Message) { close(h2Done) },
+		func(context.Context, *Client, Message) { close(h2Done) },
 	})
 
 	select {

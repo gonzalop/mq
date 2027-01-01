@@ -10,9 +10,9 @@ func TestHandlerInterceptor(t *testing.T) {
 	var count atomic.Int32
 
 	interceptor := func(next MessageHandler) MessageHandler {
-		return func(c *Client, m Message) {
+		return func(ctx context.Context, c *Client, m Message) {
 			count.Add(1)
-			next(c, m)
+			next(ctx, c, m)
 		}
 	}
 
@@ -23,12 +23,12 @@ func TestHandlerInterceptor(t *testing.T) {
 	}
 
 	handlerCalled := false
-	handler := func(_ *Client, _ Message) {
+	handler := func(_ context.Context, _ *Client, _ Message) {
 		handlerCalled = true
 	}
 
 	wrapped := client.wrapHandler(handler)
-	wrapped(client, Message{Topic: "test"})
+	wrapped(context.Background(), client, Message{Topic: "test"})
 
 	if count.Load() != 1 {
 		t.Errorf("expected interceptor to be called once, got %d", count.Load())
@@ -109,8 +109,8 @@ func TestMultipleInterceptors(t *testing.T) {
 
 func TestIntegrationInterceptor(t *testing.T) {
 	interceptor := func(next MessageHandler) MessageHandler {
-		return func(c *Client, m Message) {
-			next(c, m)
+		return func(ctx context.Context, c *Client, m Message) {
+			next(ctx, c, m)
 		}
 	}
 

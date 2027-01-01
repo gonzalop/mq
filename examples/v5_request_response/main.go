@@ -52,7 +52,7 @@ func main() {
 	responseTopic := "responses/temperature"
 	var responses sync.Map // correlation ID -> chan string; the handler runs in its own goroutine
 
-	token := client.Subscribe(context.Background(), responseTopic, 1, func(c *mq.Client, msg mq.Message) {
+	token := client.Subscribe(context.Background(), responseTopic, 1, func(ctx context.Context, c *mq.Client, msg mq.Message) {
 		if msg.Properties != nil && len(msg.Properties.CorrelationData) > 0 {
 			correlationID := string(msg.Properties.CorrelationData)
 			fmt.Printf("📨 Received response for request %s\n", correlationID)
@@ -75,7 +75,7 @@ func main() {
 
 	// Set up request handler (simulates a server)
 	requestTopic := "requests/temperature"
-	token = client.Subscribe(context.Background(), requestTopic, 1, func(c *mq.Client, msg mq.Message) {
+	token = client.Subscribe(context.Background(), requestTopic, 1, func(ctx context.Context, c *mq.Client, msg mq.Message) {
 		fmt.Printf("📨 Received request on %s\n", msg.Topic)
 
 		// Extract request properties

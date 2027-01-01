@@ -137,7 +137,7 @@ client.Subscribe(context.Background(), topic, mq.AtLeastOnce, handler,
 Set a default handler to log or process messages for restored subscriptions that have no specific handler attached.
 
 ```go
-mq.WithDefaultPublishHandler(func(c *mq.Client, msg mq.Message) {
+mq.WithDefaultPublishHandler(func(ctx context.Context, c *mq.Client, msg mq.Message) {
     slog.Warn("Received message with no handler", "topic", msg.Topic)
 })
 ```

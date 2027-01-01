@@ -73,7 +73,7 @@ Sending request with 1s timeout...
 ### Server Side
 ```go
 // Subscribe to request topic
-client.Subscribe(context.Background(), "rpc/requests", mq.AtLeastOnce, func(c *mq.Client, msg mq.Message) {
+client.Subscribe(context.Background(), "rpc/requests", mq.AtLeastOnce, func(ctx context.Context, c *mq.Client, msg mq.Message) {
     if msg.Properties == nil || msg.Properties.ResponseTopic == "" {
         return // Not a request
     }

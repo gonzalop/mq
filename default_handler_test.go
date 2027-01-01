@@ -1,6 +1,7 @@
 package mq
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -13,7 +14,7 @@ func TestDefaultPublishHandler(t *testing.T) {
 	var receivedTopic string
 	var receivedPayload []byte
 
-	defaultHandler := func(_ *Client, msg Message) {
+	defaultHandler := func(_ context.Context, _ *Client, msg Message) {
 		receivedTopic = msg.Topic
 		receivedPayload = msg.Payload
 		close(handlerCalled)
@@ -59,11 +60,11 @@ func TestDefaultHandlerNotCalledIfSubscriptionExists(t *testing.T) {
 	defaultCalled := make(chan struct{})
 	subCalled := make(chan struct{})
 
-	defaultHandler := func(_ *Client, _ Message) {
+	defaultHandler := func(_ context.Context, _ *Client, _ Message) {
 		close(defaultCalled)
 	}
 
-	subHandler := func(_ *Client, _ Message) {
+	subHandler := func(_ context.Context, _ *Client, _ Message) {
 		close(subCalled)
 	}
 

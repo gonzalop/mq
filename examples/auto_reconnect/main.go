@@ -51,7 +51,7 @@ func main() {
 
 			// Resubscribe on each connection
 			fmt.Println("   Subscribing to 'test/reconnect'...")
-			token := c.Subscribe(context.Background(), "test/reconnect", mq.AtLeastOnce, func(c *mq.Client, msg mq.Message) {
+			token := c.Subscribe(context.Background(), "test/reconnect", mq.AtLeastOnce, func(ctx context.Context, c *mq.Client, msg mq.Message) {
 				fmt.Printf("   📨 Received: %s\n", string(msg.Payload))
 			})
 			if err := token.Wait(context.Background()); err != nil {

@@ -37,7 +37,7 @@ func TestReceiveMaximum_FlowControl(t *testing.T) {
 
 	// 2. Subscribe
 	var mu sync.Mutex
-	handler := func(_ *mq.Client, _ mq.Message) {
+	handler := func(_ context.Context, _ *mq.Client, _ mq.Message) {
 		mu.Lock()
 		defer mu.Unlock()
 		receivedCount++

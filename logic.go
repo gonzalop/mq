@@ -361,8 +361,7 @@ func (c *Client) runHandler(h MessageHandler, msg Message) bool {
 	}
 	defer cancel()
 
-	msg.Context = ctx
-	h(c, msg)
+	h(ctx, c, msg)
 	return true
 }
 

@@ -1,6 +1,7 @@
 package mq
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -24,7 +25,7 @@ func TestAsyncCallbacks(t *testing.T) {
 	callbackDone := make(chan struct{})
 
 	// Subscribe with a slow callback
-	handler := func(_ *Client, _ Message) {
+	handler := func(_ context.Context, _ *Client, _ Message) {
 		close(callbackStart)
 		time.Sleep(100 * time.Millisecond) // Simulate slow work
 		close(callbackDone)

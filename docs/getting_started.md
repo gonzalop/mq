@@ -31,7 +31,7 @@ func main() {
     defer client.Disconnect(context.Background())
 
     // 2. Subscribe to a topic
-    token := client.Subscribe(context.Background(), "sensors/+/temperature", mq.AtLeastOnce, func(c *mq.Client, msg mq.Message) {
+    token := client.Subscribe(context.Background(), "sensors/+/temperature", mq.AtLeastOnce, func(ctx context.Context, c *mq.Client, msg mq.Message) {
         fmt.Printf("Topic: %s, Payload: %s\n", msg.Topic, string(msg.Payload))
     })
 
@@ -136,9 +136,9 @@ For a detailed guide and more examples, see **[Interceptors & Middleware](interc
 ```go
 // Handler Interceptor (Incoming)
 loggingInterceptor := func(next mq.MessageHandler) mq.MessageHandler {
-    return func(c *mq.Client, m mq.Message) {
+    return func(ctx context.Context, c *mq.Client, m mq.Message) {
         log.Printf("Received: %s", m.Topic)
-        next(c, m)
+        next(ctx, c, m)
     }
 }
 
@@ -197,7 +197,7 @@ token := client.Subscribe(ctx, topic, qos, handler, options...)
 
 The handler receives messages:
 ```go
-func(c *mq.Client, msg mq.Message) {
+func(ctx context.Context, c *mq.Client, msg mq.Message) {
     // Process message
 }
 ```

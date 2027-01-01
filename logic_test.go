@@ -340,7 +340,7 @@ func TestHandlePublish_ConcurrencyLimit(t *testing.T) {
 	var maxHandlers atomic.Int32
 	var totalProcessed atomic.Int32
 
-	handler := func(_ *Client, _ Message) {
+	handler := func(_ context.Context, _ *Client, _ Message) {
 		active := activeHandlers.Add(1)
 		for {
 			currentMax := maxHandlers.Load()
@@ -681,7 +681,7 @@ func TestSemaphoreStallPrevention(t *testing.T) {
 	handler1Started := make(chan struct{})
 	blockHandler1 := make(chan struct{})
 
-	h1 := func(_ *Client, _ Message) {
+	h1 := func(_ context.Context, _ *Client, _ Message) {
 		close(handler1Started)
 		<-blockHandler1
 	}
@@ -703,7 +703,7 @@ func TestSemaphoreStallPrevention(t *testing.T) {
 
 	// 4. Send second message (should block its handler, but NOT logicLoop)
 	handler2Started := make(chan struct{})
-	h2 := func(_ *Client, _ Message) {
+	h2 := func(_ context.Context, _ *Client, _ Message) {
 		close(handler2Started)
 	}
 	c.addSubscriptionLocked("topic/2", subscriptionEntry{handler: h2})

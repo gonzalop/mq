@@ -76,7 +76,7 @@ func main() {
 	topic := "mq-test/websocket"
 	subReady := make(chan struct{}, 1)
 
-	token := client.Subscribe(context.Background(), topic, 1, func(_ *mq.Client, msg mq.Message) {
+	token := client.Subscribe(context.Background(), topic, 1, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		fmt.Printf("Received: %s on %s\n", string(msg.Payload), msg.Topic)
 		select {
 		case subReady <- struct{}{}:

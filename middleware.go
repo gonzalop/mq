@@ -12,9 +12,9 @@ import (
 // Example (Logging):
 //
 //	func LoggingInterceptor(next mq.MessageHandler) mq.MessageHandler {
-//	    return func(client *mq.Client, msg mq.Message) {
+//	    return func(ctx context.Context, client *mq.Client, msg mq.Message) {
 //	        log.Printf("Received message on topic %s", msg.Topic)
-//	        next(client, msg)
+//	        next(ctx, client, msg)
 //	    }
 //	}
 type HandlerInterceptor func(MessageHandler) MessageHandler

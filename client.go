@@ -188,7 +188,9 @@ type pendingOp struct {
 }
 
 // MessageHandler is called when a message is received on a subscribed topic.
-type MessageHandler func(*Client, Message)
+// The provided ctx is cancelled if the handler exceeds the configured
+// HandlerTimeout or after the handler returns.
+type MessageHandler func(ctx context.Context, c *Client, msg Message)
 
 // DialContext establishes a connection to an MQTT server with a context and returns a Client.
 //

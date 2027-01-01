@@ -74,7 +74,7 @@ func main() {
 		fmt.Printf("   %s\n", sub.description)
 
 		filter := sub.filter // Capture for closure
-		token := client.Subscribe(context.Background(), filter, mq.AtLeastOnce, func(c *mq.Client, msg mq.Message) {
+		token := client.Subscribe(context.Background(), filter, mq.AtLeastOnce, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 			mu.Lock()
 			messagesByFilter[filter] = append(messagesByFilter[filter], msg.Topic)
 			mu.Unlock()

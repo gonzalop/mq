@@ -19,7 +19,7 @@ client.Publish(context.Background(), "request/service", payload,
 )
 
 // Subscribe to the response topic
-client.Subscribe(context.Background(), "results/client-123", 1, func(c *mq.Client, msg mq.Message) {
+client.Subscribe(context.Background(), "results/client-123", 1, func(ctx context.Context, c *mq.Client, msg mq.Message) {
     if bytes.Equal(msg.Properties.CorrelationData, corrID) {
         // This is the response to our specific request
     }
@@ -29,10 +29,10 @@ client.Subscribe(context.Background(), "results/client-123", 1, func(c *mq.Clien
 ### The Responder
 
 ```go
-client.Subscribe(context.Background(), "request/service", 1, func(c *mq.Client, msg mq.Message) {
+client.Subscribe(context.Background(), "request/service", 1, func(ctx context.Context, c *mq.Client, msg mq.Message) {
     if msg.Properties.ResponseTopic != "" {
         // Send response back to the requested topic
-        c.Publish(context.Background(), msg.Properties.ResponseTopic, responsePayload,
+        c.Publish(ctx, msg.Properties.ResponseTopic, responsePayload,
             mq.WithCorrelationData(msg.Properties.CorrelationData),
         )
     }
@@ -119,9 +119,9 @@ mq.Dial(uri,
 
 ---
 
-## 7. Message Context and Cancellation
+## 7. Handler Context and Cancellation
 
-The `mq` library natively supports context cancellation for message handlers. Every `Message` struct includes a `Context` field that is automatically cancelled if the client disconnects or if the handler exceeds the configured `HandlerTimeout`.
+The `mq` library natively supports context cancellation for message handlers. Every `MessageHandler` receives a `ctx context.Context` parameter that is automatically cancelled if the handler exceeds the configured `HandlerTimeout` or when the handler returns.
 
 This is incredibly powerful for preventing goroutine leaks when bridging MQTT messages to other slow or potentially blocking systems (like databases, external APIs, or long-running computations).
 
@@ -130,11 +130,11 @@ client, _ := mq.Dial(uri,
     mq.WithHandlerTimeout(5 * time.Second), // Global timeout for all handlers
 )
 
-client.Subscribe(context.Background(), "orders/new", 1, func(c *mq.Client, msg mq.Message) {
-    // Pass msg.Context to external calls.
-    // If the HTTP request takes longer than 5 seconds, or if the MQTT 
-    // client disconnects, the request will be automatically aborted.
-    req, err := http.NewRequestWithContext(msg.Context, "POST", "https://api.example.com/process", bytes.NewReader(msg.Payload))
+client.Subscribe(context.Background(), "orders/new", 1, func(ctx context.Context, c *mq.Client, msg mq.Message) {
+    // Pass ctx to external calls.
+    // If the HTTP request takes longer than 5 seconds, the request will be
+    // automatically aborted.
+    req, err := http.NewRequestWithContext(ctx, "POST", "https://api.example.com/process", bytes.NewReader(msg.Payload))
     if err != nil {
         return
     }

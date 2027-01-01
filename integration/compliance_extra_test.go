@@ -36,19 +36,19 @@ func TestCompliance_OverlappingSubscriptions(t *testing.T) {
 	var h1, h2, h3 atomic.Int32
 
 	// Sub 1: Exact match
-	t1 := client.Subscribe(context.Background(), topic, 1, func(_ *mq.Client, _ mq.Message) {
+	t1 := client.Subscribe(context.Background(), topic, 1, func(_ context.Context, _ *mq.Client, _ mq.Message) {
 		h1.Add(1)
 		once1.Do(wg.Done)
 	})
 
 	// Sub 2: Single-level wildcard
-	t2 := client.Subscribe(context.Background(), base+"/+/temp", 1, func(_ *mq.Client, _ mq.Message) {
+	t2 := client.Subscribe(context.Background(), base+"/+/temp", 1, func(_ context.Context, _ *mq.Client, _ mq.Message) {
 		h2.Add(1)
 		once2.Do(wg.Done)
 	})
 
 	// Sub 3: Multi-level wildcard
-	t3 := client.Subscribe(context.Background(), base+"/#", 1, func(_ *mq.Client, _ mq.Message) {
+	t3 := client.Subscribe(context.Background(), base+"/#", 1, func(_ context.Context, _ *mq.Client, _ mq.Message) {
 		h3.Add(1)
 		once3.Do(wg.Done)
 	})
@@ -116,7 +116,7 @@ func TestCompliance_QoS_Downgrade(t *testing.T) {
 
 	receivedQoS := make(chan mq.QoS, 1)
 	topic := "qos/downgrade/" + t.Name()
-	clientA.Subscribe(context.Background(), topic, 0, func(_ *mq.Client, msg mq.Message) {
+	clientA.Subscribe(context.Background(), topic, 0, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		receivedQoS <- msg.QoS
 	}).Wait(context.Background())
 
@@ -160,7 +160,7 @@ func TestCompliance_SubscriptionIdentifier(t *testing.T) {
 	topic := "sensors/temp/subid/" + t.Name()
 	subID := uint32(123)
 
-	token := client.Subscribe(context.Background(), topic, 1, func(_ *mq.Client, msg mq.Message) {
+	token := client.Subscribe(context.Background(), topic, 1, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		if msg.Properties != nil {
 			receivedIDs <- msg.Properties.SubscriptionIdentifier
 		}

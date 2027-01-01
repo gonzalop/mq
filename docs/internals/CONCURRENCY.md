@@ -108,4 +108,4 @@ If a user-provided handler panics, it will propagate up and terminate the entire
 ### Handler Safety
 
 - **`MaxHandlerConcurrency`**: Limits the number of concurrent handler goroutines.
-- **`HandlerTimeout`**: Automatically cancels the `Message.Context` if a handler exceeds its time limit.
+- **`HandlerTimeout`**: Automatically cancels the handler's `ctx` if a handler exceeds its time limit.

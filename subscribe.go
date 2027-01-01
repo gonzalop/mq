@@ -159,7 +159,7 @@ func WithUnsubscribeUserProperty(key, value string) UnsubscribeOption {
 //
 //	ctx := context.Background()
 //	token := client.Subscribe(ctx, "sensors/temperature", 1,
-//	    func(c *mq.Client, msg mq.Message) {
+//	    func(ctx context.Context, c *mq.Client, msg mq.Message) {
 //	        fmt.Printf("Temperature: %s\n", string(msg.Payload))
 //	    })
 //	if err := token.Wait(ctx); err != nil {

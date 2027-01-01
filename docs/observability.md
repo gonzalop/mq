@@ -121,14 +121,13 @@ func (mc *MetricsCollector) PublishInterceptor(next mq.PublishFunc) mq.PublishFu
 
 // Inbound Message Interceptor
 func (mc *MetricsCollector) HandlerInterceptor(next mq.MessageHandler) mq.MessageHandler {
-	return func(client *mq.Client, msg mq.Message) {
-		ctx := context.Background()
+	return func(ctx context.Context, client *mq.Client, msg mq.Message) {
 		mc.receiveCounter.Add(ctx, 1, metric.WithAttributes(
 			attribute.String("topic", msg.Topic),
 			attribute.Int("qos", int(msg.QoS)),
 		))
 		
-		next(client, msg)
+		next(ctx, client, msg)
 	}
 }
 ```
@@ -214,7 +213,7 @@ For incoming messages, we extract the W3C trace context from the message's `User
 ```go
 func OTelTraceHandlerInterceptor(propagator propagation.TextMapPropagator, tracer trace.Tracer) mq.HandlerInterceptor {
 	return func(next mq.MessageHandler) mq.MessageHandler {
-		return func(client *mq.Client, msg mq.Message) {
+		return func(ctx context.Context, client *mq.Client, msg mq.Message) {
 			// Extract trace context from User Properties
 			carrier := &UserPropertiesCarrier{properties: make(map[string]string)}
 			if msg.Properties != nil {
@@ -224,7 +223,7 @@ func OTelTraceHandlerInterceptor(propagator propagation.TextMapPropagator, trace
 			}
 
 			// Extract trace context
-			parentCtx := propagator.Extract(context.Background(), carrier)
+			parentCtx := propagator.Extract(ctx, carrier)
 
 			// Start a child span associated with the extracted context
 			ctx, span := tracer.Start(parentCtx, "mqtt.receive", 
@@ -234,9 +233,8 @@ func OTelTraceHandlerInterceptor(propagator propagation.TextMapPropagator, trace
 			)
 			defer span.End()
 
-			// Expose the active context containing the span to the handler
-			msg.Context = ctx
-			next(client, msg)
+			// Pass the active context containing the span to the handler
+			next(ctx, client, msg)
 		}
 	}
 }

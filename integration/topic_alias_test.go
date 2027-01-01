@@ -36,7 +36,7 @@ func TestTopicAliases(t *testing.T) {
 	}
 	defer subClient.Disconnect(context.Background())
 
-	token := subClient.Subscribe(context.Background(), topic, 1, func(_ *mq.Client, msg mq.Message) {
+	token := subClient.Subscribe(context.Background(), topic, 1, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		subReceived <- msg
 	})
 	if err := token.Wait(context.Background()); err != nil {
@@ -134,7 +134,7 @@ func TestTopicAliasesConcurrentPublishers(t *testing.T) {
 	}
 	defer sub.Disconnect(context.Background())
 	filter := "test/alias/concurrent/" + t.Name() + "/+"
-	if err := sub.Subscribe(ctx, filter, mq.AtLeastOnce, func(_ *mq.Client, msg mq.Message) {
+	if err := sub.Subscribe(ctx, filter, mq.AtLeastOnce, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		mu.Lock()
 		received[string(msg.Payload)] = true
 		mu.Unlock()

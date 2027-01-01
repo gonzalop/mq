@@ -48,12 +48,12 @@ func TestSubscribe_OversizedUserPropertyErrors(t *testing.T) {
 	ctx := context.Background()
 	longStr := strings.Repeat("x", 65536)
 
-	tokKey := c.Subscribe(ctx, "test/topic", 1, func(*Client, Message) {}, WithSubscribeUserProperty(longStr, "val"))
+	tokKey := c.Subscribe(ctx, "test/topic", 1, func(context.Context, *Client, Message) {}, WithSubscribeUserProperty(longStr, "val"))
 	if tokKey.Error() == nil {
 		t.Fatal("expected error for oversized subscribe user property key, got nil")
 	}
 
-	tokVal := c.Subscribe(ctx, "test/topic", 1, func(*Client, Message) {}, WithSubscribeUserProperty("key", longStr))
+	tokVal := c.Subscribe(ctx, "test/topic", 1, func(context.Context, *Client, Message) {}, WithSubscribeUserProperty("key", longStr))
 	if tokVal.Error() == nil {
 		t.Fatal("expected error for oversized subscribe user property value, got nil")
 	}
@@ -206,7 +206,7 @@ func TestValidation_UTF8AndNullBytes(t *testing.T) {
 		})
 		t.Run("SubscribeUserProperty/"+bad.name, func(t *testing.T) {
 			c := &Client{opts: defaultOptions("tcp://localhost:1883")}
-			if err := c.Subscribe(ctx, "t/1", 1, func(*Client, Message) {}, WithSubscribeUserProperty(bad.val, "v")).Error(); err == nil {
+			if err := c.Subscribe(ctx, "t/1", 1, func(context.Context, *Client, Message) {}, WithSubscribeUserProperty(bad.val, "v")).Error(); err == nil {
 				t.Fatal("expected Subscribe error")
 			}
 		})

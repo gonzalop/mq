@@ -55,7 +55,7 @@ func WithMaxAuthExchanges(limit int) Option {
 }
 
 // WithHandlerTimeout sets the maximum time a message handler is allowed to run.
-// When the timeout is reached, the handler's Message.Context is cancelled.
+// When the timeout is reached, the handler's context is cancelled.
 // The handler cannot be forcibly stopped, and its concurrency slot is only
 // released when the handler returns.
 // 0 = no timeout (default).

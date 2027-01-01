@@ -29,7 +29,7 @@ func TestSharedSubscriptionDelivery(t *testing.T) {
 	var shared, plain atomic.Int32
 	badTopic := make(chan string, numMsgs*3)
 	check := func(counter *atomic.Int32) mq.MessageHandler {
-		return func(_ *mq.Client, msg mq.Message) {
+		return func(_ context.Context, _ *mq.Client, msg mq.Message) {
 			if !strings.HasPrefix(msg.Topic, base+"/") {
 				badTopic <- msg.Topic
 			}

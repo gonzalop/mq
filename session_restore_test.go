@@ -210,11 +210,11 @@ func TestLoadSessionState_RestoredHandlerIsWrapped(t *testing.T) {
 	var intercepted, handled atomic.Int32
 	opts := defaultOptions("tcp://localhost:1883")
 	opts.SessionStore = store
-	WithSubscription("a/b", AtMostOnce, func(*Client, Message) { handled.Add(1) })(opts)
+	WithSubscription("a/b", AtMostOnce, func(context.Context, *Client, Message) { handled.Add(1) })(opts)
 	WithHandlerInterceptor(func(next MessageHandler) MessageHandler {
-		return func(c *Client, m Message) {
+		return func(ctx context.Context, c *Client, m Message) {
 			intercepted.Add(1)
-			next(c, m)
+			next(ctx, c, m)
 		}
 	})(opts)
 
@@ -227,7 +227,7 @@ func TestLoadSessionState_RestoredHandlerIsWrapped(t *testing.T) {
 	if len(handlers) != 1 {
 		t.Fatalf("got %d handlers for a/b, want 1", len(handlers))
 	}
-	handlers[0](c, Message{Topic: "a/b"})
+	handlers[0](context.Background(), c, Message{Topic: "a/b"})
 
 	if handled.Load() != 1 || intercepted.Load() != 1 {
 		t.Errorf("handled=%d intercepted=%d, want 1 and 1", handled.Load(), intercepted.Load())
@@ -360,7 +360,7 @@ func TestQoS2IDStoredBeforeHandlerRuns(t *testing.T) {
 	c.opts.SessionStore = store
 
 	stored := make(chan bool, 1)
-	c.addSubscriptionLocked("t", subscriptionEntry{handler: func(*Client, Message) {
+	c.addSubscriptionLocked("t", subscriptionEntry{handler: func(context.Context, *Client, Message) {
 		store.mu.Lock()
 		stored <- store.qos2[9]
 		store.mu.Unlock()

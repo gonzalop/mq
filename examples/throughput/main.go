@@ -57,7 +57,7 @@ func main() {
 	doneCh := make(chan struct{})
 
 	// Subscribe
-	token := subClient.Subscribe(context.Background(), *topic, mq.QoS(*qos), func(c *mq.Client, m mq.Message) {
+	token := subClient.Subscribe(context.Background(), *topic, mq.QoS(*qos), func(_ context.Context, _ *mq.Client, m mq.Message) {
 		newVal := receivedCount.Add(1)
 		lastReceived.Store(time.Now().UnixNano())
 		if newVal == int64(*msgCount) {

@@ -61,7 +61,7 @@
 // Subscribe to a topic:
 //
 //	client.Subscribe(context.Background(), "sensors/+/temperature", mq.AtLeastOnce,
-//	    func(c *mq.Client, msg mq.Message) {
+//	    func(ctx context.Context, c *mq.Client, msg mq.Message) {
 //	        fmt.Printf("%s: %s\n", msg.Topic, string(msg.Payload))
 //	    })
 //
@@ -97,9 +97,9 @@
 // Handler Interceptors wrap message handlers for incoming messages:
 //
 //	loggingInterceptor := func(next mq.MessageHandler) mq.MessageHandler {
-//	    return func(c *mq.Client, m mq.Message) {
+//	    return func(ctx context.Context, c *mq.Client, m mq.Message) {
 //	        log.Printf("Received: %s", m.Topic)
-//	        next(c, m)
+//	        next(ctx, c, m)
 //	    }
 //	}
 //

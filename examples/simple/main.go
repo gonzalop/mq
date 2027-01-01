@@ -56,7 +56,7 @@ func main() {
 	fmt.Println("\nSubscribing to 'test/topic'...")
 	received := make(chan mq.Message, 10)
 
-	token := client.Subscribe(context.Background(), "test/topic", mq.AtLeastOnce, func(c *mq.Client, msg mq.Message) {
+	token := client.Subscribe(context.Background(), "test/topic", mq.AtLeastOnce, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		fmt.Printf("📨 Received: topic=%s qos=%d payload=%s\n",
 			msg.Topic, msg.QoS, string(msg.Payload))
 		received <- msg

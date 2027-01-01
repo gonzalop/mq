@@ -74,7 +74,7 @@ func TestSubscribe(t *testing.T) {
 	c.connState.Store(&connectionState{caps: extractServerCapabilities(nil)})
 
 	topic := "test/topic"
-	handler := func(_ *Client, _ Message) {}
+	handler := func(_ context.Context, _ *Client, _ Message) {}
 
 	// Test successful subscription request
 	token := c.Subscribe(context.Background(), topic, 1, handler)
@@ -192,7 +192,7 @@ func TestInternalSubscribe(t *testing.T) {
 	c.connState.Store(&connectionState{caps: extractServerCapabilities(nil)})
 
 	topic := "test/topic"
-	handler := func(_ *Client, _ Message) {}
+	handler := func(_ context.Context, _ *Client, _ Message) {}
 
 	pkt := &packets.SubscribePacket{
 		Topics:  []string{topic},
@@ -254,7 +254,7 @@ func TestResubscribeBatching(t *testing.T) {
 
 			for i := 0; i < tt.numTopics; i++ {
 				topic := "test/topic/" + string(rune('a'+i%26)) + "/" + string(rune('0'+i/26))
-				c.subscriptions[topic] = subscriptionEntry{handler: func(*Client, Message) {}, options: subscribeOptions{QoS: AtLeastOnce}}
+				c.subscriptions[topic] = subscriptionEntry{handler: func(context.Context, *Client, Message) {}, options: subscribeOptions{QoS: AtLeastOnce}}
 			}
 
 			c.resubscribeAll(nil)
@@ -311,7 +311,7 @@ func TestSubscribeWithUserProperties(t *testing.T) {
 	c.connState.Store(&connectionState{caps: extractServerCapabilities(nil)})
 
 	topic := "test/topic"
-	handler := func(_ *Client, _ Message) {}
+	handler := func(_ context.Context, _ *Client, _ Message) {}
 
 	_ = c.Subscribe(context.Background(), topic, 1, handler,
 		WithSubscribeUserProperty("key1", "value1"),
@@ -403,7 +403,7 @@ func TestInitialSubscriptionsPersistence(t *testing.T) {
 	opts.CleanSession = false
 	opts.SessionStore = store
 	opts.InitialSubscriptions = map[string]subscriptionEntry{
-		topic: {handler: func(_ *Client, _ Message) {}},
+		topic: {handler: func(_ context.Context, _ *Client, _ Message) {}},
 	}
 
 	c := &Client{trie: newTopicTrie(),
@@ -444,7 +444,7 @@ func TestSharedSubscriptionNoLocalValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c.outgoing = make(chan packets.Packet, 10)
-			token := c.Subscribe(context.Background(), tt.topic, 1, func(*Client, Message) {}, WithNoLocal(tt.noLocal))
+			token := c.Subscribe(context.Background(), tt.topic, 1, func(context.Context, *Client, Message) {}, WithNoLocal(tt.noLocal))
 			err := token.Error()
 
 			if tt.wantError {
@@ -490,7 +490,7 @@ func TestWithSubscriptionIdentifier(t *testing.T) {
 			}
 			c.connState.Store(&connectionState{caps: extractServerCapabilities(nil)})
 
-			token := c.Subscribe(context.Background(), "test/topic", AtLeastOnce, func(*Client, Message) {}, WithSubscriptionIdentifier(tt.subscriptionID))
+			token := c.Subscribe(context.Background(), "test/topic", AtLeastOnce, func(context.Context, *Client, Message) {}, WithSubscriptionIdentifier(tt.subscriptionID))
 
 			if tt.wantError {
 				select {
@@ -529,8 +529,8 @@ func TestSubscriptionOverwriting(t *testing.T) {
 
 	var h1Count, h2Count int
 
-	h1 := func(*Client, Message) { h1Count++ }
-	h2 := func(*Client, Message) { h2Count++ }
+	h1 := func(context.Context, *Client, Message) { h1Count++ }
+	h2 := func(context.Context, *Client, Message) { h2Count++ }
 
 	// Add first subscription
 	c.addSubscriptionLocked("my/test/topic", subscriptionEntry{handler: h1})
@@ -545,7 +545,7 @@ func TestSubscriptionOverwriting(t *testing.T) {
 	}
 
 	for _, h := range handlers {
-		h(c, Message{})
+		h(context.Background(), c, Message{})
 	}
 
 	if h1Count != 0 {
@@ -648,7 +648,7 @@ func TestResubscribeAll_DoesNotBlockUnderLock(t *testing.T) {
 func TestUnsubscribe_CancelledKeepsHandler(t *testing.T) {
 	c := &Client{trie: newTopicTrie(), pending: map[uint16]*pendingOp{}, subscriptions: map[string]subscriptionEntry{},
 		opts: defaultOptions("tcp://x"), outgoing: make(chan packets.Packet, 1), stop: make(chan struct{})}
-	c.addSubscriptionLocked("a/b", subscriptionEntry{handler: func(*Client, Message) {}, options: subscribeOptions{QoS: AtLeastOnce}})
+	c.addSubscriptionLocked("a/b", subscriptionEntry{handler: func(context.Context, *Client, Message) {}, options: subscribeOptions{QoS: AtLeastOnce}})
 	c.outgoing <- &packets.PingreqPacket{} // full, so the send cannot happen
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -671,12 +671,12 @@ func TestUnsubscribe_CancelledKeepsHandler(t *testing.T) {
 func TestSharedSubscriptionRouting(t *testing.T) {
 	c := newTestClient(nil)
 	var shared, plain atomic.Int32
-	c.addSubscriptionLocked("$share/workers/jobs/#", subscriptionEntry{handler: func(*Client, Message) { shared.Add(1) }})
-	c.addSubscriptionLocked("jobs/#", subscriptionEntry{handler: func(*Client, Message) { plain.Add(1) }})
+	c.addSubscriptionLocked("$share/workers/jobs/#", subscriptionEntry{handler: func(context.Context, *Client, Message) { shared.Add(1) }})
+	c.addSubscriptionLocked("jobs/#", subscriptionEntry{handler: func(context.Context, *Client, Message) { plain.Add(1) }})
 
 	call := func() {
 		for _, h := range c.matchHandlers("jobs/1") {
-			h(c, Message{})
+			h(context.Background(), c, Message{})
 		}
 	}
 
@@ -845,7 +845,7 @@ func TestConnect_ResubscribesWithoutBrokerSession(t *testing.T) {
 				WithDialer(dialer),
 				WithAutoReconnect(false),
 				WithCleanSession(tt.cleanSession),
-				WithSubscription("a/b", AtMostOnce, func(*Client, Message) {}),
+				WithSubscription("a/b", AtMostOnce, func(context.Context, *Client, Message) {}),
 			)
 			if err != nil {
 				t.Fatalf("Dial: %v", err)
@@ -928,7 +928,7 @@ func TestSubscribeCancelledRestoresReplacedSubscription(t *testing.T) {
 	var h1Count, h2Count int
 	c.sessionLock.Lock()
 	c.addSubscriptionLocked("a", subscriptionEntry{
-		handler: func(*Client, Message) { h1Count++ },
+		handler: func(context.Context, *Client, Message) { h1Count++ },
 		options: subscribeOptions{QoS: AtLeastOnce},
 	})
 	c.sessionLock.Unlock()
@@ -939,7 +939,7 @@ func TestSubscribeCancelledRestoresReplacedSubscription(t *testing.T) {
 	c.internalSubscribe(&subscribeRequest{
 		ctx:     ctx,
 		packet:  &packets.SubscribePacket{Topics: []string{"a", "b"}, QoS: []uint8{0, 0}},
-		handler: func(*Client, Message) { h2Count++ },
+		handler: func(context.Context, *Client, Message) { h2Count++ },
 		token:   tok,
 	})
 	if err := tok.Error(); !errors.Is(err, context.Canceled) {
@@ -962,7 +962,7 @@ func TestSubscribeCancelledRestoresReplacedSubscription(t *testing.T) {
 		t.Error("cancelled subscription to \"b\" was left registered")
 	}
 	for _, h := range c.trie.Match("a") {
-		h(c, Message{})
+		h(context.Background(), c, Message{})
 	}
 	if h1Count != 1 || h2Count != 0 {
 		t.Errorf("handler calls: original=%d cancelled=%d, want 1 and 0", h1Count, h2Count)
@@ -1005,7 +1005,7 @@ func TestResubscribeAll_LogsOutsideSessionLock(t *testing.T) {
 	caps.WildcardAvailable = false
 	c.connState.Store(&connectionState{caps: caps})
 
-	h := func(*Client, Message) {}
+	h := func(context.Context, *Client, Message) {}
 	c.addSubscriptionLocked("plain", subscriptionEntry{handler: h})
 	c.addSubscriptionLocked("wild/#", subscriptionEntry{handler: h}) // skipped: logs a warning
 
@@ -1032,7 +1032,7 @@ func TestSubscribeCancelledLeavesLaterChangesAlone(t *testing.T) {
 		},
 		"resubscribed": {
 			change: func(c *Client) {
-				c.addSubscriptionLocked("a", subscriptionEntry{handler: func(*Client, Message) {}, options: later, owner: &pendingOp{}})
+				c.addSubscriptionLocked("a", subscriptionEntry{handler: func(context.Context, *Client, Message) {}, options: later, owner: &pendingOp{}})
 			},
 			want: &later,
 		},
@@ -1042,7 +1042,7 @@ func TestSubscribeCancelledLeavesLaterChangesAlone(t *testing.T) {
 			c := newTestClient(defaultOptions("tcp://x"))
 			c.outgoing = make(chan packets.Packet) // unbuffered: the send blocks
 			c.sessionLock.Lock()
-			c.addSubscriptionLocked("a", subscriptionEntry{handler: func(*Client, Message) {}, options: subscribeOptions{QoS: AtLeastOnce}})
+			c.addSubscriptionLocked("a", subscriptionEntry{handler: func(context.Context, *Client, Message) {}, options: subscribeOptions{QoS: AtLeastOnce}})
 			c.sessionLock.Unlock()
 
 			ctx, cancel := context.WithCancel(context.Background())
@@ -1052,7 +1052,7 @@ func TestSubscribeCancelledLeavesLaterChangesAlone(t *testing.T) {
 				c.internalSubscribe(&subscribeRequest{
 					ctx:     ctx,
 					packet:  &packets.SubscribePacket{Topics: []string{"a"}, QoS: []uint8{0}},
-					handler: func(*Client, Message) {},
+					handler: func(context.Context, *Client, Message) {},
 					token:   newToken(),
 				})
 				close(done)
@@ -1206,7 +1206,7 @@ func TestSubscribeAndUnsubscribeUserPropertyList(t *testing.T) {
 		{Key: "dup", Value: "second"},
 	}
 
-	_ = c.Subscribe(context.Background(), "t/1", 1, func(*Client, Message) {},
+	_ = c.Subscribe(context.Background(), "t/1", 1, func(context.Context, *Client, Message) {},
 		WithSubscribeUserProperty("dup", "first"),
 		WithSubscribeUserProperty("single", "val"),
 		WithSubscribeUserProperty("dup", "second"),
@@ -1298,7 +1298,7 @@ func TestFinalizeConnection_DisconnectWaitsForResubscribeAll(t *testing.T) {
 	opts := defaultOptions("tcp://localhost:1883")
 	opts.Logger = slog.New(lh)
 	c := newTestClient(opts)
-	c.addSubscriptionLocked("a/b", subscriptionEntry{handler: func(*Client, Message) {}, options: subscribeOptions{QoS: AtLeastOnce}})
+	c.addSubscriptionLocked("a/b", subscriptionEntry{handler: func(context.Context, *Client, Message) {}, options: subscribeOptions{QoS: AtLeastOnce}})
 
 	cli, srv := net.Pipe()
 	defer srv.Close()
@@ -1347,7 +1347,7 @@ func TestFinalizeConnection_DisconnectWaitsForResubscribeAll(t *testing.T) {
 
 func TestResubscribeAll_ExitsEarlyWhenStopped(t *testing.T) {
 	c := newTestClient(defaultOptions("tcp://localhost:1883"))
-	c.addSubscriptionLocked("a/b", subscriptionEntry{handler: func(*Client, Message) {}, options: subscribeOptions{QoS: AtLeastOnce}})
+	c.addSubscriptionLocked("a/b", subscriptionEntry{handler: func(context.Context, *Client, Message) {}, options: subscribeOptions{QoS: AtLeastOnce}})
 	close(c.stop)
 
 	c.resubscribeAll(make(chan struct{}))
@@ -1363,7 +1363,7 @@ func TestResubscribeAll_ExitsEarlyWhenStopped(t *testing.T) {
 func TestResubscribeAll_DoesNotSendWhenConnDoneEvenIfOutgoingHasRoom(t *testing.T) {
 	for range 50 {
 		c := newTestClient(defaultOptions("tcp://localhost:1883"))
-		c.addSubscriptionLocked("a/b", subscriptionEntry{handler: func(*Client, Message) {}, options: subscribeOptions{QoS: AtLeastOnce}})
+		c.addSubscriptionLocked("a/b", subscriptionEntry{handler: func(context.Context, *Client, Message) {}, options: subscribeOptions{QoS: AtLeastOnce}})
 		connDone := make(chan struct{})
 		close(connDone)
 

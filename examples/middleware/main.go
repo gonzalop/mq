@@ -37,12 +37,12 @@ func main() {
 	// 1. Define a Handler Interceptor (Incoming)
 	// This one logs every message and how long it takes to process.
 	loggingInterceptor := func(next mq.MessageHandler) mq.MessageHandler {
-		return func(c *mq.Client, m mq.Message) {
+		return func(ctx context.Context, c *mq.Client, m mq.Message) {
 			start := time.Now()
 			logger.Info("Incoming message", "topic", m.Topic, "size", len(m.Payload))
 
 			// Call the next handler in the chain
-			next(c, m)
+			next(ctx, c, m)
 
 			logger.Info("Message processed", "topic", m.Topic, "duration", time.Since(start))
 		}
@@ -87,7 +87,7 @@ func main() {
 	// 4. Subscribe
 	// The loggingInterceptor will automatically wrap this handler.
 	fmt.Println("Subscribing to 'example/middleware'...")
-	subToken := client.Subscribe(context.Background(), "example/middleware", mq.AtLeastOnce, func(c *mq.Client, msg mq.Message) {
+	subToken := client.Subscribe(context.Background(), "example/middleware", mq.AtLeastOnce, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		traceID := "none"
 		if msg.Properties != nil {
 			if tid, ok := msg.Properties.UserProperties["x-trace-id"]; ok {

@@ -58,13 +58,13 @@ func main() {
 	statusReceived := make(chan string, 10)
 
 	// Monitor subscribes to both will and status topics
-	monitorClient.Subscribe(context.Background(), "devices/sensor-1/will", mq.AtLeastOnce, func(c *mq.Client, msg mq.Message) {
+	monitorClient.Subscribe(context.Background(), "devices/sensor-1/will", mq.AtLeastOnce, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		fmt.Printf("\n🪦 WILL MESSAGE RECEIVED: %s\n", string(msg.Payload))
 		fmt.Printf("   (This means the client disconnected unexpectedly!)\n\n")
 		willReceived <- string(msg.Payload)
 	})
 
-	monitorClient.Subscribe(context.Background(), "devices/sensor-1/status", mq.AtLeastOnce, func(c *mq.Client, msg mq.Message) {
+	monitorClient.Subscribe(context.Background(), "devices/sensor-1/status", mq.AtLeastOnce, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		fmt.Printf("   📊 Status: %s\n", string(msg.Payload))
 		statusReceived <- string(msg.Payload)
 	})

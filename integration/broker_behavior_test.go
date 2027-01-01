@@ -220,7 +220,7 @@ func TestRejectedSubscription_NotResubscribed(t *testing.T) {
 			defer cancel()
 
 			received := make(chan string, 10)
-			handler := func(_ *mq.Client, m mq.Message) { received <- m.Topic }
+			handler := func(_ context.Context, _ *mq.Client, m mq.Message) { received <- m.Topic }
 			if err := client.Subscribe(ctx, "allowed/#", mq.AtLeastOnce, handler).Wait(ctx); err != nil {
 				t.Fatalf("allowed subscribe: %v", err)
 			}
@@ -364,7 +364,7 @@ func TestDisconnect_StalledLink(t *testing.T) {
 			wills := make(chan struct{}, 1)
 			wctx, wcancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer wcancel()
-			if err := witness.Subscribe(wctx, willTopic, mq.AtLeastOnce, func(*mq.Client, mq.Message) {
+			if err := witness.Subscribe(wctx, willTopic, mq.AtLeastOnce, func(context.Context, *mq.Client, mq.Message) {
 				select {
 				case wills <- struct{}{}:
 				default:
@@ -455,7 +455,7 @@ func TestDisconnect_IdleLinkIsQuick(t *testing.T) {
 	wills := make(chan struct{}, 1)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := witness.Subscribe(ctx, willTopic, mq.AtLeastOnce, func(*mq.Client, mq.Message) {
+	if err := witness.Subscribe(ctx, willTopic, mq.AtLeastOnce, func(context.Context, *mq.Client, mq.Message) {
 		select {
 		case wills <- struct{}{}:
 		default:

@@ -19,14 +19,14 @@ A `HandlerInterceptor` wraps a `MessageHandler`. It is executed for every messag
 
 ```go
 func LoggingInterceptor(next mq.MessageHandler) mq.MessageHandler {
-    return func(client *mq.Client, msg mq.Message) {
+    return func(ctx context.Context, client *mq.Client, msg mq.Message) {
         slog.Info("Received message", 
             "topic", msg.Topic, 
             "payload_len", len(msg.Payload),
             "qos", msg.QoS)
         
         // Call the next handler in the chain
-        next(client, msg)
+        next(ctx, client, msg)
     }
 }
 
@@ -40,12 +40,12 @@ client, _ := mq.Dial("tcp://localhost:1883",
 
 ```go
 func DecryptionInterceptor(next mq.MessageHandler) mq.MessageHandler {
-    return func(client *mq.Client, msg mq.Message) {
+    return func(ctx context.Context, client *mq.Client, msg mq.Message) {
         decrypted, err := decrypt(msg.Payload)
         if err == nil {
             msg.Payload = decrypted
         }
-        next(client, msg)
+        next(ctx, client, msg)
     }
 }
 ```
@@ -56,14 +56,14 @@ In accordance with Go's "fail-fast" philosophy, the library does not catch panic
 
 ```go
 recoveryInterceptor := func(next mq.MessageHandler) mq.MessageHandler {
-    return func(c *mq.Client, m mq.Message) {
+    return func(ctx context.Context, c *mq.Client, m mq.Message) {
         defer func() {
             if r := recover(); r != nil {
                 slog.Error("Recovered from panic in handler",
                     "topic", m.Topic, "error", r)
             }
         }()
-        next(c, m)
+        next(ctx, c, m)
     }
 }
 

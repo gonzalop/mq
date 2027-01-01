@@ -73,7 +73,7 @@ func TestV311SubscribeIsolation(t *testing.T) {
 	// Library should strip NoLocal.
 	token := client.Subscribe(context.Background(), "test/isolation/sub",
 		1,
-		func(_ *mq.Client, _ mq.Message) {},
+		func(_ context.Context, _ *mq.Client, _ mq.Message) {},
 		mq.WithNoLocal(true), // v5 feature
 	)
 

@@ -305,7 +305,7 @@ func TestCompliance_Resubscribe_Options_Persistence(t *testing.T) {
 
 	// Subscribe with special options
 	topic := "sensors/+/data"
-	handler := func(_ *Client, _ Message) {}
+	handler := func(_ context.Context, _ *Client, _ Message) {}
 	opts := subscribeOptions{
 		QoS:               AtLeastOnce,
 		NoLocal:           true,

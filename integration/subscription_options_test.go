@@ -31,7 +31,7 @@ func TestSubscriptionOptions_NoLocal(t *testing.T) {
 	received := make(chan string, 10)
 
 	// Subscribe with NoLocal = true
-	token := client.Subscribe(context.Background(), topic, mq.AtLeastOnce, func(_ *mq.Client, msg mq.Message) {
+	token := client.Subscribe(context.Background(), topic, mq.AtLeastOnce, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		received <- string(msg.Payload)
 	}, mq.WithNoLocal(true))
 
@@ -55,7 +55,7 @@ func TestSubscriptionOptions_NoLocal(t *testing.T) {
 
 	// Control Test: Subscribe to another topic WITHOUT NoLocal
 	topicControl := "test/local"
-	tokenControl := client.Subscribe(context.Background(), topicControl, mq.AtLeastOnce, func(_ *mq.Client, msg mq.Message) {
+	tokenControl := client.Subscribe(context.Background(), topicControl, mq.AtLeastOnce, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		received <- string(msg.Payload)
 	}, mq.WithNoLocal(false))
 
@@ -93,7 +93,7 @@ func TestSubscriptionOptions_RetainAsPublished(t *testing.T) {
 	receivedRetain := make(chan bool, 1)
 	topic := "test/rap"
 
-	clientA.Subscribe(context.Background(), topic, 1, func(_ *mq.Client, msg mq.Message) {
+	clientA.Subscribe(context.Background(), topic, 1, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		receivedRetain <- msg.Retained
 	}, mq.WithRetainAsPublished(true)).Wait(context.Background())
 
@@ -145,7 +145,7 @@ func TestSubscriptionOptions_RetainHandling(t *testing.T) {
 	defer sub.Disconnect(context.Background())
 
 	received := make(chan string, 1)
-	if err := sub.Subscribe(context.Background(), topic, 1, func(_ *mq.Client, msg mq.Message) {
+	if err := sub.Subscribe(context.Background(), topic, 1, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		received <- string(msg.Payload)
 	}, mq.WithRetainHandling(2)).Wait(context.Background()); err != nil {
 		t.Fatalf("Subscribe: %v", err)

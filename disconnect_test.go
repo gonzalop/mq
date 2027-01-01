@@ -74,7 +74,7 @@ func TestRequestsAfterDisconnect(t *testing.T) {
 
 	toks := map[string]Token{
 		"publish":     c.Publish(ctx, "a/b", []byte("x"), WithQoS(1)),
-		"subscribe":   c.Subscribe(ctx, "a/b", 1, func(*Client, Message) {}),
+		"subscribe":   c.Subscribe(ctx, "a/b", 1, func(context.Context, *Client, Message) {}),
 		"unsubscribe": c.Unsubscribe(ctx, "a/b"),
 	}
 	for name, tok := range toks {

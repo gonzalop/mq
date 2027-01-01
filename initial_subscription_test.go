@@ -61,7 +61,7 @@ func TestInitialSubscriptionsSentOnFirstConnect(t *testing.T) {
 		WithProtocolVersion(ProtocolV311),
 		WithClientID("initial-subscription-test"),
 		WithAutoReconnect(false),
-		WithSubscription(topic, AtMostOnce, func(*Client, Message) {}),
+		WithSubscription(topic, AtMostOnce, func(context.Context, *Client, Message) {}),
 	)
 	if err != nil {
 		t.Fatalf("Dial failed: %v", err)
@@ -138,7 +138,7 @@ func TestInitialSubscriptionsWithOptions(t *testing.T) {
 		WithProtocolVersion(ProtocolV50),
 		WithClientID("initial-sub-opts-test"),
 		WithAutoReconnect(false),
-		WithSubscription(topic, AtLeastOnce, func(*Client, Message) {},
+		WithSubscription(topic, AtLeastOnce, func(context.Context, *Client, Message) {},
 			WithRetainAsPublished(true),
 			WithNoLocal(true),
 			WithRetainHandling(1),
@@ -196,7 +196,7 @@ func TestInitialSubscriptionsValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := Dial("tcp://127.0.0.1:0",
-				WithSubscription(tt.topic, AtMostOnce, func(*Client, Message) {}, tt.opts...),
+				WithSubscription(tt.topic, AtMostOnce, func(context.Context, *Client, Message) {}, tt.opts...),
 			)
 			if err == nil {
 				t.Fatalf("expected Dial to fail for %s, got nil", tt.name)

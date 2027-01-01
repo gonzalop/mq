@@ -90,7 +90,7 @@ func main() {
 	fmt.Println("\n📥 Example 4: Subscribing to receive properties")
 	received := make(chan bool, 1)
 
-	token := client.Subscribe(context.Background(), "sensors/#", 1, func(c *mq.Client, msg mq.Message) {
+	token := client.Subscribe(context.Background(), "sensors/#", 1, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		fmt.Printf("\n   📨 Received message:\n")
 		fmt.Printf("      Topic: %s\n", msg.Topic)
 		fmt.Printf("      Payload: %s\n", string(msg.Payload))

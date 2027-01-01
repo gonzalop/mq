@@ -140,11 +140,11 @@ The library supports an interceptor pattern for both incoming (`HandlerIntercept
 ```go
 // Example: Metrics & Logging Interceptor
 loggingInterceptor := func(next mq.MessageHandler) mq.MessageHandler {
-    return func(c *mq.Client, m mq.Message) {
+    return func(ctx context.Context, c *mq.Client, m mq.Message) {
         start := time.Now()
 
         // Execute actual handler (or next interceptor)
-        next(c, m)
+        next(ctx, c, m)
 
         duration := time.Since(start)
         if duration > 100*time.Millisecond {
@@ -590,7 +590,7 @@ if err := token.Wait(context.Background()); err != nil {
 }
 
 // 2. Track Received Messages
-subToken := client.Subscribe(context.Background(), "sensors/+", mq.AtLeastOnce, func(c *mq.Client, msg mq.Message) {
+subToken := client.Subscribe(context.Background(), "sensors/+", mq.AtLeastOnce, func(ctx context.Context, c *mq.Client, msg mq.Message) {
     msgReceivedTotal.Add(1)
     // process message...
 })

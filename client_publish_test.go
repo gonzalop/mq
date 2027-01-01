@@ -86,7 +86,7 @@ func TestReceiveMaximum_LimitExceeded(t *testing.T) {
 	// Message 1 (QoS 1)
 	// Add a handler so it doesn't get acked and removed immediately
 	c.sessionLock.Lock()
-	c.addSubscriptionLocked("t", subscriptionEntry{handler: func(_ *Client, _ Message) {}})
+	c.addSubscriptionLocked("t", subscriptionEntry{handler: func(_ context.Context, _ *Client, _ Message) {}})
 	c.sessionLock.Unlock()
 
 	// c.outgoing is unbuffered, so sendPackets will drop the PUBACK.
@@ -130,7 +130,7 @@ func TestReceiveMaximum_QoS2_Enforcement(t *testing.T) {
 		subscriptions:  make(map[string]subscriptionEntry),
 	}
 	c.sessionLock.Lock()
-	c.addSubscriptionLocked("t", subscriptionEntry{handler: func(_ *Client, _ Message) {}})
+	c.addSubscriptionLocked("t", subscriptionEntry{handler: func(_ context.Context, _ *Client, _ Message) {}})
 	c.sessionLock.Unlock()
 
 	conn, peer := net.Pipe()
@@ -202,7 +202,7 @@ func TestReceiveMaximum_QoS2_Lifecycle(t *testing.T) {
 	}
 
 	c.sessionLock.Lock()
-	c.addSubscriptionLocked("t", subscriptionEntry{handler: func(_ *Client, _ Message) {}})
+	c.addSubscriptionLocked("t", subscriptionEntry{handler: func(_ context.Context, _ *Client, _ Message) {}})
 	c.sessionLock.Unlock()
 
 	// 1. PUBLISH QoS 2
@@ -273,7 +273,7 @@ func TestReceiveMaximum_SoftLimit(t *testing.T) {
 	c.connected.Store(true)
 
 	c.sessionLock.Lock()
-	c.addSubscriptionLocked("t", subscriptionEntry{handler: func(_ *Client, _ Message) {}})
+	c.addSubscriptionLocked("t", subscriptionEntry{handler: func(_ context.Context, _ *Client, _ Message) {}})
 	c.sessionLock.Unlock()
 
 	// Msg 1 (QoS 1)
@@ -368,7 +368,7 @@ func TestDeferredAcknowledgment(t *testing.T) {
 	handlerRelease := make(chan struct{})
 	handlerDone := make(chan struct{})
 
-	h := func(_ *Client, _ Message) {
+	h := func(_ context.Context, _ *Client, _ Message) {
 		close(handlerStarted)
 		<-handlerRelease
 		close(handlerDone)
@@ -732,7 +732,7 @@ func TestDeferredAckAfterSessionLost(t *testing.T) {
 	c := newTestClient(defaultOptions("tcp://localhost:1883"))
 
 	release := make(chan struct{})
-	c.addSubscriptionLocked("t", subscriptionEntry{handler: func(*Client, Message) { <-release }})
+	c.addSubscriptionLocked("t", subscriptionEntry{handler: func(context.Context, *Client, Message) { <-release }})
 	c.sendPackets(c.handleIncoming(&packets.PublishPacket{Topic: "t", QoS: 1, PacketID: 7}))
 
 	// Reconnect without a session; the broker reuses ID 7 for a new message.

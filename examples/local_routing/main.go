@@ -36,12 +36,12 @@ func main() {
 	// 2. Create the central router (DefaultPublishHandler)
 	// This function receives ALL messages that don't match a specific
 	// callback registered via client.Subscribe().
-	router := func(c *mq.Client, msg mq.Message) {
+	router := func(ctx context.Context, c *mq.Client, msg mq.Message) {
 		matched := false
 		// Check the message topic against our route filters
 		for filter, handler := range routes {
 			if mq.MatchTopic(filter, msg.Topic) {
-				handler(c, msg)
+				handler(ctx, c, msg)
 				matched = true
 			}
 		}
@@ -109,10 +109,10 @@ func main() {
 	<-sig
 }
 
-func handleSystemAlert(c *mq.Client, msg mq.Message) {
+func handleSystemAlert(_ context.Context, _ *mq.Client, msg mq.Message) {
 	fmt.Printf("[ALERT]     %s: %s\n", msg.Topic, string(msg.Payload))
 }
 
-func handleErrorLog(c *mq.Client, msg mq.Message) {
+func handleErrorLog(_ context.Context, _ *mq.Client, msg mq.Message) {
 	fmt.Printf("[ERROR]     %s\n", string(msg.Payload))
 }

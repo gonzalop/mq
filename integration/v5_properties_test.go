@@ -27,7 +27,7 @@ func TestV5Properties(t *testing.T) {
 	t.Run("ContentType", func(t *testing.T) {
 		received := make(chan mq.Message, 1)
 
-		token := client.Subscribe(context.Background(), "test/properties/contenttype", 1, func(_ *mq.Client, msg mq.Message) {
+		token := client.Subscribe(context.Background(), "test/properties/contenttype", 1, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 			received <- msg
 		})
 
@@ -67,7 +67,7 @@ func TestV5Properties(t *testing.T) {
 	t.Run("UserProperties", func(t *testing.T) {
 		received := make(chan mq.Message, 1)
 
-		token := client.Subscribe(context.Background(), "test/properties/user", 1, func(_ *mq.Client, msg mq.Message) {
+		token := client.Subscribe(context.Background(), "test/properties/user", 1, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 			received <- msg
 		})
 
@@ -116,7 +116,7 @@ func TestV5Properties(t *testing.T) {
 		responses := make(chan mq.Message, 1)
 
 		// Subscribe to response topic
-		token := client.Subscribe(context.Background(), responseTopic, 1, func(_ *mq.Client, msg mq.Message) {
+		token := client.Subscribe(context.Background(), responseTopic, 1, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 			responses <- msg
 		})
 
@@ -129,7 +129,7 @@ func TestV5Properties(t *testing.T) {
 
 		// Subscribe to request topic and auto-respond
 		requestTopic := "test/requests"
-		token = client.Subscribe(context.Background(), requestTopic, 1, func(c *mq.Client, msg mq.Message) {
+		token = client.Subscribe(context.Background(), requestTopic, 1, func(_ context.Context, c *mq.Client, msg mq.Message) {
 			if msg.Properties == nil || msg.Properties.ResponseTopic == "" {
 				return
 			}
@@ -180,7 +180,7 @@ func TestV5Properties(t *testing.T) {
 	t.Run("MultipleProperties", func(t *testing.T) {
 		received := make(chan mq.Message, 1)
 
-		token := client.Subscribe(context.Background(), "test/properties/multiple", 1, func(_ *mq.Client, msg mq.Message) {
+		token := client.Subscribe(context.Background(), "test/properties/multiple", 1, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 			received <- msg
 		})
 
@@ -238,7 +238,7 @@ func TestV5Properties(t *testing.T) {
 	t.Run("PropertiesStruct", func(t *testing.T) {
 		received := make(chan mq.Message, 1)
 
-		token := client.Subscribe(context.Background(), "test/properties/struct", 1, func(_ *mq.Client, msg mq.Message) {
+		token := client.Subscribe(context.Background(), "test/properties/struct", 1, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 			received <- msg
 		})
 
@@ -302,7 +302,7 @@ func TestV3NoProperties(t *testing.T) {
 
 	received := make(chan mq.Message, 1)
 
-	token := client.Subscribe(context.Background(), "test/v3/noprops", 1, func(_ *mq.Client, msg mq.Message) {
+	token := client.Subscribe(context.Background(), "test/v3/noprops", 1, func(_ context.Context, _ *mq.Client, msg mq.Message) {
 		received <- msg
 	})
 

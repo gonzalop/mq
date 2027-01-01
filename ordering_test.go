@@ -1,6 +1,7 @@
 package mq
 
 import (
+	"context"
 	"strconv"
 	"sync"
 	"testing"
@@ -25,7 +26,7 @@ func TestDispatch_PreservesOrderPerTopic(t *testing.T) {
 			var got []int
 			var done sync.WaitGroup
 			done.Add(n)
-			h := func(_ *Client, m Message) {
+			h := func(_ context.Context, _ *Client, m Message) {
 				v, _ := strconv.Atoi(string(m.Payload))
 				mu.Lock()
 				got = append(got, v)

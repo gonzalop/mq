@@ -315,7 +315,7 @@ func TestHandleIncomingTopicAlias(t *testing.T) {
 		opts.TopicAliasMaximum = 100
 		opts.Logger = testLogger()
 		delivered := make(chan string, 1)
-		opts.DefaultPublishHandler = func(_ *Client, m Message) { delivered <- m.Topic }
+		opts.DefaultPublishHandler = func(_ context.Context, _ *Client, m Message) { delivered <- m.Topic }
 		c := newTestClient(opts)
 
 		p := &packets.PublishPacket{
@@ -568,7 +568,7 @@ func TestReconnectDrainsStaleAliasPublish(t *testing.T) {
 
 	got := make(chan string, 1)
 	c.sessionLock.Lock()
-	c.addSubscriptionLocked("a/b", subscriptionEntry{handler: func(_ *Client, m Message) { got <- m.Topic }})
+	c.addSubscriptionLocked("a/b", subscriptionEntry{handler: func(_ context.Context, _ *Client, m Message) { got <- m.Topic }})
 	c.sessionLock.Unlock()
 
 	// The old connection registered alias 1 and its read loop has exited,
