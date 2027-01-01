@@ -217,8 +217,8 @@ func OTelTraceHandlerInterceptor(propagator propagation.TextMapPropagator, trace
 			// Extract trace context from User Properties
 			carrier := &UserPropertiesCarrier{properties: make(map[string]string)}
 			if msg.Properties != nil {
-				for _, up := range msg.Properties.UserProperties {
-					carrier.properties[up.Key] = up.Value
+				for k, v := range msg.Properties.UserProperties {
+					carrier.properties[k] = v
 				}
 			}
 

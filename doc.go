@@ -73,20 +73,30 @@
 //   - WithAutoProtocolVersion(bool) - Enable automatic protocol version negotiation (default: true)
 //   - WithClientID(id) - Set the MQTT client identifier
 //   - WithCredentials(user, pass) - Set username and password
+//   - WithAuthenticator(auth) - Configure MQTT v5.0 enhanced authentication
+//   - WithDialer(dialer) - Set a custom ContextDialer (or wrap a func with DialFunc)
 //   - WithKeepAlive(duration) - Set keepalive interval (default: 60s)
 //   - WithCleanSession(bool) - Set clean start/session flag
 //   - WithSessionExpiryInterval(secs) - Set session expiry (v5.0)
+//   - WithSessionStore(store) - Set durable persistence backend
+//   - WithSubscription(topic, qos, handler, opts...) - Register a persistent subscription before connecting
+//   - WithDefaultPublishHandler(handler) - Fallback handler for unmatched incoming messages
 //   - WithConnectUserProperties(map) - Set user properties for CONNECT (v5.0)
 //   - WithConnectUserProperty(key, value) - Add ordered/duplicate user property for CONNECT (v5.0)
 //   - WithAutoReconnect(bool) - Enable auto-reconnect (default: true)
 //   - WithReconnectBackoff(initial, max, jitter) - Set auto-reconnect initial backoff, max ceiling, and Full Jitter
+//   - WithMinStableConnectionDuration(duration) - Set anti-flapping stability threshold (default: 5s)
+//   - WithOnConnect / WithOnConnectionLost / WithOnServerRedirect - Connection lifecycle callbacks
 //   - WithTLS(config) - Enable TLS encryption
 //   - WithWill(topic, payload, qos, retained, opts...) - Set Last Will and Testament (supports WithWillProperties, WithWillDelayInterval)
-//   - WithOutgoingQueueSize(int) - Set internal outgoing buffer size
-//   - WithIncomingQueueSize(int) - Set internal incoming buffer size
+//   - WithOutgoingQueueSize(int) / WithIncomingQueueSize(int) - Set internal queue sizes
+//   - WithMaxIncomingPacket(int) / WithMaxPayloadSize(int) / WithMaxTopicLength(int) - Set packet limits
+//   - WithReceiveMaximum(max, policy) / WithTopicAliasMaximum(max) - Configure v5.0 flow control and alias limits
+//   - WithMaxHandlerConcurrency(int) / WithHandlerTimeout(duration) - Control message handler concurrency and timeouts
 //   - WithQoS0LimitPolicy(policy) - Set reliability policy for QoS 0
 //   - WithHandlerInterceptor(interceptor) - Add an interceptor for incoming messages
 //   - WithPublishInterceptor(interceptor) - Add an interceptor for outgoing messages
+//   - WithLogger(logger) - Set a custom *slog.Logger
 //
 // # Interceptors (Middleware)
 //
@@ -222,7 +232,10 @@
 // # Error Handling
 //
 // Operations return a Token that can be used for both blocking and non-blocking
-// error handling. In MQTT v5.0, errors often include Reason Codes.
+// error handling. In MQTT v5.0, errors are returned as *Error (or *DisconnectError
+// on server-initiated disconnects via OnConnectionLost) and include Reason Codes
+// and optional properties. Completed tokens also expose token.ReasonCode() and
+// token.Properties() for inspecting non-error v5.0 acknowledgments.
 //
 //	// Blocking with timeout
 //	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

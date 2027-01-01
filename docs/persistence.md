@@ -89,6 +89,14 @@ data/
 
 This structure allows for extremely fast updates and removals, as only the affected file needs to be modified.
 
+Files are created with mode `0600` (owner read/write only) by default. You can customize this with `mq.WithFileStorePermissions`:
+
+```go
+baseStore, _ := mq.NewFileStore("./data", "my-client-id",
+    mq.WithFileStorePermissions(0640),
+)
+```
+
 ## "Client Alive" vs. "Client Restart"
 
 It is crucial to understand the difference between a network reconnection and a process restart.

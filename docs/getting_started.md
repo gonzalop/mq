@@ -78,7 +78,7 @@ client, err := mq.DialContext(ctx, server, options...)
 - `WithConnectUserProperty(key, value string)` - Add an ordered/duplicate user property for the CONNECT packet (v5.0).
 - `WithCredentials(username, password string)` - Set authentication.
 - `WithDefaultPublishHandler(handler)` - Set fallback handler for unexpected messages.
-- `WithDialer(d ContextDialer)` - Set custom dialer (e.g. for WebSockets or proxy).
+- `WithDialer(d ContextDialer)` - Set custom dialer (e.g. for WebSockets or proxy). Wrap a plain function with `mq.DialFunc`.
 - `WithKeepAlive(duration time.Duration)` - Set MQTT keepalive interval (default: 60s).
 - `WithHandlerInterceptor(interceptor)` - Add an interceptor for incoming messages. See **[Interceptors](interceptors.md)** for detailed usage.
 - `WithHandlerTimeout(duration time.Duration)` - Set maximum time a message handler is allowed to run (default: 0/unlimited).
@@ -214,6 +214,8 @@ func(ctx context.Context, c *mq.Client, msg mq.Message) {
 - `+` - Single-level wildcard (e.g., `sensors/+/temperature`)
 - `#` - Multi-level wildcard (e.g., `sensors/#`)
 
+You can also test topic filters locally with `mq.MatchTopic(filter, topic)`.
+
 ### Examples
 ```go
 // Don't receive own messages (NoLocal)
@@ -278,11 +280,16 @@ All async operations return a `Token` that supports `context.Context` and `selec
 
 ```go
 type Token interface {
-    Wait(ctx context.Context) error   // Block until complete
-    Done() <-chan struct{}            // Channel for select statements
-    Error() error                     // Get error after completion
+    Wait(ctx context.Context) error // Block until complete
+    Done() <-chan struct{}          // Channel for select statements
+    Error() error                   // Get error after completion
+    ReasonCode() ReasonCode         // MQTT v5.0 acknowledgment reason code
+    Properties() *Properties        // MQTT v5.0 acknowledgment properties (nil if none or v3.1.1)
+    Dropped() bool                  // True if dropped due to full QoS 0 buffer (QoS0LimitPolicyDrop)
 }
 ```
+
+Use `mq.NewCompletedToken(err)` when writing test doubles or returning an early result from a `PublishInterceptor`.
 
 ### Example with Select
 ```go
@@ -292,11 +299,38 @@ select {
 case <-token.Done():
     if err := token.Error(); err != nil {
         slog.Error("Publish failed", "error", err)
+    } else if token.ReasonCode() == mq.ReasonCodeNoMatchingSubscribers {
+        slog.Info("Message accepted with no active subscribers")
     }
 case <-time.After(5 * time.Second):
     slog.Warn("Timeout")
 }
 ```
+
+## Error Handling
+
+Errors returned by `Dial`, `Token.Wait`, `Token.Error`, and `OnConnectionLost` work with standard `errors.Is` and `errors.As`:
+
+- **Protocol & Server Errors (`*mq.Error`)**: Includes `ReasonCode`, `ReasonString`, `ServerReference`, `UserProperties`, and `UserPropertyList`. Matches both `mq.ReasonCode` constants and sentinel errors via `errors.Is`.
+- **Server-Initiated Disconnects (`*mq.DisconnectError`)**: Delivered to `OnConnectionLost` when an MQTT v5.0 broker sends a `DISCONNECT` packet (with `ReasonCode`, `ReasonString`, `SessionExpiryInterval`, `ServerReference`, and user properties).
+- **Sentinel Errors**: Check common conditions with `errors.Is`, including `ErrConnectionRefused`, `ErrUnacceptableProtocolVersion`, `ErrIdentifierRejected`, `ErrServerUnavailable`, `ErrBadUsernameOrPassword`, `ErrNotAuthorized`, `ErrSubscriptionFailed`, `ErrClientDisconnected`, `ErrNoPacketIDsAvailable`, and server capability errors (`ErrServerNoWildcards`, `ErrServerNoRetain`, `ErrServerNoSharedSubs`, `ErrQoSExceedsServerMax`, `ErrPacketExceedsServerMax`).
+
+```go
+if err := token.Wait(ctx); err != nil {
+    var mqErr *mq.Error
+    if errors.As(err, &mqErr) {
+        slog.Error("Broker rejected operation",
+            "reason_code", mqErr.ReasonCode,
+            "reason_string", mqErr.ReasonString,
+        )
+    }
+    if errors.Is(err, mq.ErrNotAuthorized) {
+        // Handle authorization failure (works on both v3.1.1 and v5.0)
+    }
+}
+```
+
+For a runnable walkthrough, see [examples/errors](../examples/errors).
 
 ## QoS Levels
 
@@ -334,3 +368,16 @@ fmt.Printf("Packets: %d sent / %d received\n", stats.PacketsSent, stats.PacketsR
 fmt.Printf("Bytes: %d sent / %d received\n", stats.BytesSent, stats.BytesReceived)
 fmt.Printf("Reconnects: %d\n", stats.ReconnectCount)
 ```
+
+### Connection & Server Inspection
+
+After connecting, you can query negotiated protocol details and MQTT v5.0 `CONNACK` properties:
+
+- `client.ProtocolVersion()` - Negotiated protocol version (`ProtocolV311` or `ProtocolV50`).
+- `client.AssignedClientID()` - Server-assigned client ID when connecting with an empty ID (v5.0).
+- `client.ServerCapabilities()` - Server limits and features (`MaximumPacketSize`, `ReceiveMaximum`, `TopicAliasMaximum`, `MaximumQoS`, `RetainAvailable`, `WildcardAvailable`, `SubscriptionIDAvailable`, `SharedSubscriptionAvailable`).
+- `client.ServerKeepAlive()` - Server-overridden keepalive interval, or `0` if unchanged (v5.0).
+- `client.SessionExpiryInterval()` - Negotiated session expiry interval in seconds (v5.0).
+- `client.ResponseInformation()` - Server-suggested response topic prefix when `WithRequestResponseInformation(true)` is set (v5.0).
+- `client.ServerReference()` - Server redirect URI if provided in `CONNACK` (v5.0).
+- `client.ConnectionUserProperties()` / `client.ConnectionUserPropertyList()` - User properties received in `CONNACK` (v5.0).

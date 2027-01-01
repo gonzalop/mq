@@ -11,15 +11,20 @@ In MQTT 3.1.1, request/response required hardcoded topic conventions. MQTT 5.0 s
 ### The Requester
 
 ```go
+// Optionally ask the broker for a response-topic prefix on connect:
+//   mq.Dial(uri, mq.WithRequestResponseInformation(true))
+//   prefix := client.ResponseInformation()
+responseTopic := client.ResponseInformation() + "results/client-123"
+
 corrID := uuid.New().Bytes()
 
 client.Publish(context.Background(), "request/service", payload,
-    mq.WithResponseTopic("results/client-123"),
+    mq.WithResponseTopic(responseTopic),
     mq.WithCorrelationData(corrID),
 )
 
 // Subscribe to the response topic
-client.Subscribe(context.Background(), "results/client-123", 1, func(ctx context.Context, c *mq.Client, msg mq.Message) {
+client.Subscribe(context.Background(), responseTopic, 1, func(ctx context.Context, c *mq.Client, msg mq.Message) {
     if bytes.Equal(msg.Properties.CorrelationData, corrID) {
         // This is the response to our specific request
     }
@@ -45,16 +50,18 @@ client.Subscribe(context.Background(), "request/service", 1, func(ctx context.Co
 
 Topic aliases allow you to replace a long topic string with a 2-byte integer after the first message. This significantly reduces header overhead for small payloads.
 
-The `mq` library handles this **automatically**.
+- **Outgoing (client→server):** Opt in per publish with `mq.WithAlias()`. The library automatically assigns an alias on the first publish (up to the server's `TopicAliasMaximum`) and sends only the alias ID on subsequent publishes.
+- **Incoming (server→client):** Advertise how many aliases you will accept with `mq.WithTopicAliasMaximum(n)`.
 
 ```go
 client, _ := mq.Dial(uri,
-    mq.WithTopicAliasMaximum(10), // Tell server we accept up to 10 aliases
+    mq.WithTopicAliasMaximum(10), // Accept up to 10 server->client aliases
 )
 
-// The library will automatically assign an alias to "very/long/topic/name/..."
-// on the first publish and use the alias ID for subsequent publishes.
-client.Publish(context.Background(), "very/long/topic/name/...", payload)
+// First publish registers an alias; subsequent publishes send only the alias ID.
+client.Publish(context.Background(), "very/long/topic/name/...", payload,
+    mq.WithAlias(),
+)
 ```
 
 ---

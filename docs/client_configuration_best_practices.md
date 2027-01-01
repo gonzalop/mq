@@ -606,7 +606,7 @@ if err := client.Disconnect(context.Background()); err != nil {
 
 ### Testing Recommendations
 
-- **Don't Mock the Library:** The `mq` API is designed to be simple. Instead of creating complex mocks of the `Client` interface, we recommend using a real server for integration tests.
+- **Don't Mock the Library:** The `mq` API is designed to be simple. Instead of creating complex mocks of the `Client` interface, we recommend using a real server for integration tests. If you do write a small interface fake for unit tests, use `mq.NewCompletedToken(err)` so you don't have to implement `mq.Token` yourself.
 - **Use a Test Server:** Run a local **Mosquitto** instance or use a container engine (**Podman or Docker**) to run `eclipse-mosquitto` for your test suite.
 - **Chaos Testing:** Manually stop and start your test server while your client is running to verify that your **Auto-Reconnect** and **Last Will & Testament** logic works correctly under fire.
 - **Context Timeouts:** Always use `context.WithTimeout` when calling `token.Wait()` in tests to avoid deadlocks if a server fails to respond.
